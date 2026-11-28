@@ -430,7 +430,7 @@ def test_reporte_parcial(client, parcial):
     )
     client.post(
         "/api/v1/actividades",
-        json=actividad(semana["id"], tema="Fracciones", titulo="NoDoc"),
+        json=actividad(semana["id"], tema="Fracciones", titulo="NoDoc", ajuste_inclusion=True, detalle_inclusion="Lectura guiada"),
     )
     r = client.get(f"/api/v1/parciales/{pid}/reporte")
     assert r.status_code == 200
@@ -443,3 +443,7 @@ def test_reporte_parcial(client, parcial):
     )
     assert tema["documentadas"] == 1
     assert tema["no_documentadas"] == 1
+    assert data["total_ajustes_inclusion"] == 1
+    assert tema["ajustes_inclusion"] == 1
+    assert tema["actividades"][1]["ajuste_inclusion"] is True
+    assert tema["actividades"][1]["detalle_inclusion"] == "Lectura guiada"

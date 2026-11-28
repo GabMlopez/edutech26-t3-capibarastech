@@ -928,6 +928,8 @@ def _reporte_parcial(parcial_id: int, request: Request) -> dict:
                         "titulo": a["titulo"],
                         "estado": a["estado"],
                         "tiene_evidencia": has_ev,
+                        "ajuste_inclusion": bool(a["ajuste_inclusion"]),
+                        "detalle_inclusion": a["detalle_inclusion"],
                     }
                 )
             total_doc += doc
@@ -940,6 +942,7 @@ def _reporte_parcial(parcial_id: int, request: Request) -> dict:
                     "total_actividades": len(acts_t),
                     "documentadas": doc,
                     "no_documentadas": undoc,
+                    "ajustes_inclusion": sum(bool(a["ajuste_inclusion"]) for a in acts_t),
                     "actividades": act_list,
                 }
             )
@@ -960,6 +963,8 @@ def _reporte_parcial(parcial_id: int, request: Request) -> dict:
                         "titulo": a["titulo"],
                         "estado": a["estado"],
                         "tiene_evidencia": has_ev,
+                        "ajuste_inclusion": bool(a["ajuste_inclusion"]),
+                        "detalle_inclusion": a["detalle_inclusion"],
                     }
                 )
             total_doc += doc
@@ -972,6 +977,7 @@ def _reporte_parcial(parcial_id: int, request: Request) -> dict:
                     "total_actividades": len(ungrouped),
                     "documentadas": doc,
                     "no_documentadas": undoc,
+                    "ajustes_inclusion": sum(bool(a["ajuste_inclusion"]) for a in ungrouped),
                     "actividades": act_list,
                 }
             )
@@ -980,6 +986,7 @@ def _reporte_parcial(parcial_id: int, request: Request) -> dict:
             "temas": temas_out,
             "total_temas": len(topics),
             "total_actividades": total_acts,
+            "total_ajustes_inclusion": sum(bool(a["ajuste_inclusion"]) for a in acts),
             "documentadas": total_doc,
             "no_documentadas": total_undoc,
             "total_documentadas": total_doc,
