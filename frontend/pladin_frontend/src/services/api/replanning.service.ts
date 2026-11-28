@@ -38,7 +38,7 @@ export const replanningService = {
     return api<Parcial[]>('/api/v1/parciales');
   },
   /** Aplica una replanificación solo tras confirmación explícita del docente. */
-  apply(parcial_id: number, proposal: PropuestaRespuesta) {
+  apply(parcial_id: number, proposal: PropuestaRespuesta, justificacion?: string) {
     return api<{ aplicado: boolean; actualizadas: number }>('/api/v1/automatizacion/replanificar/aplicar', {
       method: 'POST',
       body: JSON.stringify({
@@ -46,6 +46,7 @@ export const replanningService = {
         fecha_no_laborable: proposal.fecha_original,
         feriados: [],
         confirmar: true,
+        justificacion: justificacion?.trim() || undefined,
         cambios: proposal.propuestas.map(p => ({ actividad_id: p.id, semana_id: p.semana_id, fecha: p.fecha_propuesta })),
       }),
     });

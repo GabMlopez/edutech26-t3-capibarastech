@@ -22,6 +22,7 @@ export const AIAssistantPage: React.FC = () => {
       setPlanningPartials(p);
       setPlanningPartialId(p.find(x => x.isCurrent)?.id ?? p[0]?.id ?? '');
     }).catch(e => setGenerationError(apiError(e)));
+    replanningService.getParciales().then(setParciales).catch(e => setReplanError(apiError(e)));
   }, []);
 
   // Generation state
@@ -41,6 +42,7 @@ export const AIAssistantPage: React.FC = () => {
   const [parciales, setParciales] = useState<{ id: number; nombre: string; fecha_inicio: string; fecha_fin: string }[]>([]);
   const [parcialId, setParcialId] = useState<number | ''>('');
   const [fechaNoLaborable, setFechaNoLaborable] = useState('');
+  const [justificacion, setJustificacion] = useState('');
   const [propuestaReplan, setPropuestaReplan] = useState<PropuestaRespuesta | null>(null);
   const [isGeneratingReplan, setIsGeneratingReplan] = useState(false);
   const [replanError, setReplanError] = useState('');
@@ -130,8 +132,9 @@ export const AIAssistantPage: React.FC = () => {
     setApplying(true);
     setReplanError('');
     try {
-      const res = await replanningService.apply(parcialId, propuestaReplan);
+      const res = await replanningService.apply(parcialId, propuestaReplan, justificacion);
       setPropuestaReplan(null);
+      setJustificacion('');
       setNotice(`${res.actualizadas} actividades reprogramadas y guardadas.`, 'success');
     } catch (e) {
       setReplanError(apiError(e));
@@ -362,6 +365,17 @@ export const AIAssistantPage: React.FC = () => {
               </label>
             </div>
           </div>
+          <label className="mt-4 block text-xs font-semibold text-[#46564d]">
+            Justificación del atraso (obligatoria para eventualidades fuera del calendario de feriados)
+            <textarea
+              value={justificacion}
+              onChange={e => setJustificacion(e.target.value)}
+              maxLength={2000}
+              rows={3}
+              placeholder="Explica qué ocurrió antes de confirmar la reprogramación"
+              className="mt-1.5 block w-full border border-[#d4ddd4] bg-white px-3 py-2 text-xs text-[#293831] outline-none focus:border-[#176b5d]"
+            />
+          </label>
 
           <div className="mt-6 flex justify-end">
             <button

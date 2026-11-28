@@ -8,7 +8,7 @@ import { evidenceService } from '@/services/api/evidence.service';
 import { planningService } from '@/services/api/planning.service';
 import type { PartialConfig } from '@/types/planning';
 import { EvidenceRegisterModal } from '@/components/evidencias/EvidenceRegisterModal';
-import { reportService } from '@/services/api/report.service';
+import { reportService, type ReporteParcial } from '@/services/api/report.service';
 import { apiError } from '@/services/api/client';
 
 import { LayoutContextType } from '@/layouts/ProfessorLayout';
@@ -25,6 +25,7 @@ export const EvidencePage: React.FC = () => {
   const [docFilter, setDocFilter] = useState<DocFilter>('todos');
   const [reportLoading, setReportLoading] = useState(false);
   const [reportResult, setReportResult] = useState('');
+  const [reportData, setReportData] = useState<ReporteParcial | null>(null);
   const [topicSummary, setTopicSummary] = useState<{total:number;completados:number} | null>(null);
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
   const [selectedEvidenceActivity, setSelectedEvidenceActivity] = useState<Activity | null>(null);
@@ -43,6 +44,8 @@ export const EvidencePage: React.FC = () => {
     if (!partialId) return;
     let active = true;
     setTopicSummary(null);
+    setReportData(null);
+    setReportResult('');
     planningService.getTemaResumen(partialId).then(r => { if(active) setTopicSummary(r); }).catch(e => { if(active) setNotice(apiError(e), 'warning'); });
     return () => {active = false;};
   }, [partialId, setNotice]);
@@ -81,10 +84,12 @@ export const EvidencePage: React.FC = () => {
     }
     setReportLoading(true);
     setReportResult('');
+    setReportData(null);
     try {
-      const res = await reportService.generar(selectedPartial.startDate, selectedPartial.endDate);
+      const res = await reportService.generar(Number(selectedPartial.id));
+      setReportData(res);
       setReportResult(
-        `Reporte parcial "${selectedPartial.name}": ${res.total} actividades; ${res.por_estado?.dictada ?? 0} dictadas. Con evidencia: ${documentedCount}; sin evidencia: ${undocumentedCount}. Temas completados: ${topicSummary ? `${topicSummary.completados}/${topicSummary.total}` : 'no disponibles'}.`
+        `Reporte parcial «${selectedPartial.name}»: ${res.total_actividades} actividades; ${res.documentadas} documentadas, ${res.no_documentadas} sin documentar; ${res.total_ajustes_inclusion} con ajuste de inclusión. Temas completados: ${topicSummary ? `${topicSummary.completados}/${topicSummary.total}` : 'no disponibles'}.`
       );
       setNotice('Reporte generado desde el backend.', 'success');
     } catch (e) {
@@ -128,6 +133,22 @@ export const EvidencePage: React.FC = () => {
       </div>
 
       {reportResult && <p role="status" className="mt-4 rounded border border-[#176b5d]/30 bg-[#fbfcf9] p-3 text-xs text-[#315d4d]">{reportResult}</p>}
+      {reportData && (
+        <section className="mt-4 border border-[#dce2da] bg-white p-4" aria-label="Comparación de temas y evidencias del parcial">
+          <h2 className="text-sm font-semibold text-[#1d2c25]">Seguimiento por tema y adaptación DIAC</h2>
+          <p className="mt-1 text-xs text-[#718078]">El filtro de documentación también se aplica al detalle de cada tema.</p>
+          <div className="mt-3 space-y-3">
+            {reportData.temas.map(tema => {
+              const visible = tema.actividades.filter(a => docFilter === 'todos' || (docFilter === 'documentados' ? a.tiene_evidencia : !a.tiene_evidencia));
+              return <div key={tema.id ?? 'sin-tema'} className="border border-[#e5e9e2] p-3 text-xs">
+                <p className="font-semibold text-[#293831]">{tema.nombre}: {tema.documentadas} documentadas / {tema.no_documentadas} pendientes · {tema.ajustes_inclusion} ajustes de inclusión</p>
+                {visible.map(a => <p key={a.id} className="mt-2 text-[#46564d]">{a.titulo} · {a.tiene_evidencia ? 'Documentada' : 'Sin evidencia'}{a.ajuste_inclusion ? ` · DIAC: ${a.detalle_inclusion || 'Ajuste activado'}` : ''}</p>)}
+                {!visible.length && <p className="mt-2 text-[#89948e]">Sin actividades para este filtro.</p>}
+              </div>;
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Subject filter + partial selector */}
       <div className="mt-6 flex flex-col gap-3 border border-[#dce2da] bg-[#fbfcf9] p-4 sm:flex-row sm:items-end">
@@ -283,6 +304,8 @@ export const EvidencePage: React.FC = () => {
         pendingActivities={pendingActivities}
         onSaved={() => {
           setIsRegisterOpen(false);
+          setReportData(null);
+          setReportResult('');
           activitiesService.getAll().then(setActivities).catch(() => undefined);
           evidenceService.getAll().then(setEvidences).catch(() => undefined);
           setNotice('Evidencia registrada correctamente.', 'success');
