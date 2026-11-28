@@ -1,5 +1,52 @@
 # Pladin
 
+## Stack completo con Docker Compose
+
+Este modo levanta en conjunto la aplicación (interfaz + API), n8n y Ollama,
+carga datos de demo sin borrar los existentes, importa y activa los flujos
+configurados y descarga el modelo de Ollama. Requiere Docker Desktop o Docker
+Engine con Compose v2 y conexión a Internet.
+
+Descarga los archivos del stack (incluye el Compose y los flujos n8n):
+
+```bash
+git clone https://github.com/GabMlopez/edutech26-t3-capibarastech.git
+cd edutech26-t3-capibarastech
+```
+
+Configura secretos propios; conserva `N8N_ENCRYPTION_KEY` entre reinicios:
+
+```bash
+cp .env.docker.example .env
+# Edita .env: cambia los tres valores CAMBIA_POR_* por secretos propios.
+docker compose pull
+docker compose up -d
+```
+
+Abre `http://localhost:8080`. En el primer inicio, la descarga del modelo toma
+unos minutos. El servicio de n8n queda accesible solo desde el mismo equipo en
+`http://localhost:5678`. Guía de cuentas, recorrido para el jurado y detalle de
+automatizaciones: [flujo.md](flujo.md).
+
+## Solo aplicación (interfaz + API)
+
+La imagen pública es [`erickoz/plandi:tagname`](https://hub.docker.com/r/erickoz/plandi).
+Esta opción ejecuta la interfaz y la API; no inicia n8n ni Ollama, así que las
+automatizaciones y el chatbot requieren el Compose anterior.
+
+```bash
+docker pull erickoz/plandi:tagname
+docker volume create pladin_data
+docker run -d --name pladin -p 8080:80 \
+  -e PLADIN_API_KEY=pon_aqui_una_clave_larga \
+  -v pladin_data:/app/data --restart unless-stopped \
+  erickoz/plandi:tagname
+```
+
+La base, el estado de n8n y el modelo persisten en volúmenes. El modo de una
+sola imagen descrito abajo ejecuta solo la aplicación; para chatbot y
+automatizaciones usa el Compose de arriba.
+
 **Pladin** (planea, diseña, instruye) es una plataforma web y móvil de planificación académica para colegios y escuelas. Permite a supervisores de área y profesores organizar el avance de una asignatura por parciales y semanas, registrar actividades de cada clase, visualizarlas en un calendario con recordatorios y reorganizar el cronograma cuando ocurre un atraso o un feriado.
 
 ## Estado actual
@@ -8,12 +55,12 @@
 |---|---|---|
 | **Backend** | Funcional: parciales, semanas, actividades, calendario, importación OOXML, alertas, replanificación y reporte operativo. | `backend/` |
 | **Frontend** | Funcional para planificación, actividades, agenda, importación, replanificación y administración de demostración. | `frontend/pladin_frontend/` |
-| **n8n** | Siete flujos versionados (chatbot, vista previa, replanificación, alertas, feriados, reporte y WhatsApp). | `n8n/` |
-| **IA conversacional** | Chatbot con Ollama local a través de n8n; requiere levantar Ollama. | `n8n/chatbot.json` |
-| **Generación de planes con IA** | Simulada en el prototipo (no llama a un modelo real). | `frontend/.../ai-assistant.service.ts` |
+| **n8n** | Ocho flujos versionados; Compose configura y publica los compatibles automáticamente. WhatsApp queda en reserva. | `n8n/` |
+| **IA conversacional** | Chatbot con Ollama y n8n en el stack Compose. | `n8n/chatbot.json` |
+| **Generación de planes con IA** | n8n y Ollama generan una propuesta que el profesor revisa antes de guardarla. | `n8n/generar-semana.json` |
 | **Autenticación** | Demostración en el navegador (`localStorage`/`sessionStorage`); no es control de acceso del backend. | `frontend/.../auth/demo.ts` |
 
-> **Alcance del prototipo.** La API usa una clave de servicio compartida, el frontend simula roles y los datos de demostración viven en el navegador. No usar datos reales ni exponer el servicio a Internet sin antes implementar autenticación, permisos y un proxy autenticado.
+> **Alcance del prototipo.** Usa únicamente datos ficticios de demostración. Consulta [flujo.md](flujo.md) para cuentas, recorrido del jurado y detalle de automatizaciones.
 
 # Arquitectura
 

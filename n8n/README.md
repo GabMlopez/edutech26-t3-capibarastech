@@ -15,7 +15,15 @@ Los ocho flujos están versionados en este directorio:
 | `feriados.json` | POST `pladin-feriados` | Manual. |
 | `notificaciones-whatsapp.json` | Programado (07:00 Ecuador) | Manual; no envía por defecto. |
 
-## Despliegue recomendado: script dockerizado
+## Despliegue completo con Docker Compose
+
+Desde la raíz del repositorio, `docker compose up -d` inicializa credenciales,
+importa y publica los flujos compatibles, conserva n8n en un volumen y descarga
+el modelo Ollama `qwen2.5:3b`. El flujo de WhatsApp se importa pero permanece
+desactivado porque necesita credenciales de un proveedor externo. Revisa
+[flujo.md](../flujo.md) para el recorrido de demo y las cuentas.
+
+## Despliegue local de desarrollo
 
 Desde la raíz del repositorio, con Docker en ejecución:
 
