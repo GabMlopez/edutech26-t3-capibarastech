@@ -15,6 +15,99 @@
 
 > **Alcance del prototipo.** La API usa una clave de servicio compartida, el frontend simula roles y los datos de demostración viven en el navegador. No usar datos reales ni exponer el servicio a Internet sin antes implementar autenticación, permisos y un proxy autenticado.
 
+# Arquitectura
+
+La arquitectura actual del prototipo está organizada en cuatro componentes principales:
+
+```text
+┌──────────────────────────────┐
+│        Usuario               │
+│ Profesor / Supervisor /      │
+│ Administrador                │
+└──────────────┬───────────────┘
+               │
+               ▼
+┌──────────────────────────────┐
+│      Frontend React/Vite     │
+│                              │
+│ Planificación · Agenda       │
+│ Actividades · Importación    │
+│ Replanificación · Reportes   │
+└──────────────┬───────────────┘
+               │ HTTP
+               ▼
+┌──────────────────────────────┐
+│       Backend FastAPI        │
+│                              │
+│ Parciales · Semanas          │
+│ Actividades · Calendario     │
+│ Importación · Alertas        │
+│ Replanificación · Reportes   │
+└──────────┬─────────┬─────────┘
+           │         │
+           ▼         ▼
+      ┌────────┐  ┌─────────────┐
+      │ SQLite │  │   n8n       │
+      │        │  │ Automatiza- │
+      │ Datos  │  │ ciones      │
+      └────────┘  └──────┬──────┘
+                          │
+                          ▼
+                   ┌─────────────┐
+                   │   Ollama    │
+                   │ IA local    │
+                   │ (opcional)  │
+                   └─────────────┘
+```
+
+### Componentes
+
+| Componente | Tecnología | Responsabilidad |
+|---|---|---|
+| **Frontend** | React + Vite + TypeScript | Interfaz de planificación, actividades, agenda, importación, replanificación y administración de demostración. |
+| **Backend** | FastAPI + Python | API para parciales, semanas, actividades, calendario, importación, alertas, replanificación y reportes. |
+| **Base de datos** | SQLite | Persistencia local de los datos del prototipo. |
+| **Automatización** | n8n | Orquestación de chatbot, alertas, feriados, replanificación, reportes y otras integraciones. |
+| **IA conversacional** | Ollama + Qwen | Chatbot local integrado mediante n8n. |
+| **Almacenamiento de archivos** | Local en prototipo | Procesamiento de documentos utilizados para importación y vista previa. |
+
+### Flujo principal
+
+El usuario interactúa con el frontend, que consume la API de FastAPI. El backend persiste la información de planificación en SQLite.
+
+Los procesos que requieren automatización se integran mediante n8n. Para el chatbot, n8n se comunica con Ollama ejecutado localmente.
+
+La importación de documentos permite enviar archivos al backend para generar una vista previa antes de incorporarlos a la planificación.
+
+### Arquitectura y seguridad del prototipo
+
+El sistema actual es un **prototipo local**. La autenticación y los roles del frontend son demostrativos y la API utiliza una clave de servicio compartida.
+
+Por este motivo, la arquitectura actual no debe considerarse una arquitectura de producción. Antes de desplegar el sistema públicamente se debe implementar:
+
+- Autenticación real.
+- Autorización basada en roles en el backend.
+- Gestión segura de secretos.
+- Proxy autenticado entre servicios.
+- Almacenamiento de evidencias apropiado para producción.
+- Respaldos y observabilidad.
+- Protección de datos conforme a la normativa aplicable.
+
+### Decisiones pendientes
+
+Las principales decisiones que quedan abiertas para una versión de producción son:
+
+| Tema | Estado actual |
+|---|---|
+| Frontend móvil | Pendiente de definir PWA o aplicación móvil. |
+| Almacenamiento de evidencias | Local en prototipo; se evaluará almacenamiento de objetos compatible con S3. |
+| Proveedor de IA | Ollama local para demostración; proveedor de producción pendiente. |
+| Notificaciones | Pendiente de definir push, correo e integración con n8n. |
+| Despliegue | Pendiente definir hosting, dominios, respaldos y observabilidad. |
+
+---
+
+
 ## Arranque rápido dockerizado (n8n)
 
 El despliegue local levanta **n8n en un contenedor Docker efímero**, **FastAPI** y **Vite** en el host. El script importa los flujos de `n8n/`, genera credenciales temporales, crea la base SQLite y, con `--seed`, carga un parcial sintético para probar la replanificación.
