@@ -1,3 +1,4 @@
+import { Guide } from '@/components/ai/Guide';
 import { apiError } from '@/services/api/client';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useOutletContext } from 'react-router-dom';
@@ -102,6 +103,7 @@ export const ActivitiesPage: React.FC = () => {
         </div>
       </div>
 
+      <Guide activities={activities}/>
       {/* Filter Bar */}
       <div className="mt-6 border border-[#dce2da] bg-[#fbfcf9] p-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-5">

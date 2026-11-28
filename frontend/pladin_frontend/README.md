@@ -47,3 +47,29 @@ la interfaz siguen siendo pantallas de prototipo; no se presentan como
 funcionalidades persistidas. No se habilita WhatsApp desde el navegador.
 
 `npm run build` y `npm run lint` verifican el frontend.
+
+## Acceso por roles de demostración
+
+`http://127.0.0.1:5173/login` · cuentas de demostración:
+`admin@pladin.test`, `supervisor@pladin.test`, `profesor@pladin.test`. Clave
+inicial de los ejemplos: `PladinDemo#2026`. El administrador debe cambiarla
+al entrar por primera vez. La sesión dura lo que la pestaña; los cambios a
+cuentas, asignaciones de ejemplo y fotos quedan en este navegador. No es un
+control de acceso del backend; no debe usarse con datos reales.
+
+En **Administración → Gestión de usuarios**, el administrador registra al
+profesor o supervisor, con teléfono en formato internacional y consentimiento
+opcional. En **Contactos para avisos por WhatsApp** puede vincular la cuenta
+activa a un parcial y preparar `PLADIN_WHATSAPP_CONTACTS`; copiar ese JSON solo
+al entorno privado del backend. No activa el flujo ni envía mensajes.
+
+La importación permite elegir el parcial por nombre tras revisar el documento.
+El proxy local puede enviar la vista previa al webhook existente con
+`PLADIN_N8N_IMPORT_URL` y `PLADIN_N8N_IMPORT_KEY`; sin esos valores usa la vista
+previa de FastAPI. El archivo conserva el formato tabular existente; no detecta
+automáticamente un nombre de parcial dentro de Word o Excel.
+
+Dictado: solo se habilita con procesamiento local del navegador. Las fotos se
+guardan bajo el perfil de demostración y no se mandan a una IA. Las páginas
+previas de asistente, inclusión y notificaciones conservan los límites de su
+prototipo. EduToolsEC se consultó como referencia, no se copió código.

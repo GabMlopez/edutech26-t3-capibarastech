@@ -1,5 +1,6 @@
+import { scopedData } from '@/auth/demo';
 import { apiError } from '@/services/api/client';
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { Icon } from '@/components/common/Icon';
 import { Badge } from '@/components/common/Badge';
@@ -39,6 +40,25 @@ export const PlanningPage: React.FC = () => {
     }).catch(e=>setNotice(apiError(e), 'warning'));
   }, [refreshActivitiesKey, setNotice]);
 
+  // Initial selection jump: show the current partial's month (or the partial's start month
+  // when it is not current). Runs only once, so refreshes never reset month navigation.
+  const didInitialPartialJump = useRef(false);
+  useEffect(() => {
+    if (didInitialPartialJump.current) return;
+    const p = partials.find(x => x.id === selectedPartialId);
+    if (!p) return;
+    didInitialPartialJump.current = true;
+    const now = new Date();
+    const todayStr = localDate(now);
+    const isCurrentPartial = p.isCurrent ?? (p.startDate <= todayStr && todayStr <= p.endDate);
+    if (isCurrentPartial) {
+      setMonthOffset(0);
+    } else {
+      const start = new Date(p.startDate + 'T12:00:00');
+      setMonthOffset((start.getFullYear() - now.getFullYear()) * 12 + start.getMonth() - now.getMonth());
+    }
+  }, [selectedPartialId, partials]);
+
   const today = new Date();
   const month = new Date(today.getFullYear(), today.getMonth() + monthOffset, 1);
   const currentMonthName = month.toLocaleDateString('es-EC',{month:'long',year:'numeric'});
@@ -59,6 +79,14 @@ export const PlanningPage: React.FC = () => {
   }
 
   const selectedPartial = partials.find(p=>p.id===selectedPartialId);
+
+  // Inclusive date band of the selected partial (ISO "YYYY-MM-DD" string comparison),
+  // so every date between start and end can be tinted in the monthly grid.
+  const partialBandStart = selectedPartial?.startDate ?? '';
+  const partialBandEnd = selectedPartial?.endDate ?? '';
+  const isDateInSelectedPartial = (dateStr: string) =>
+    partialBandStart !== '' && partialBandEnd !== '' &&
+    dateStr >= partialBandStart && dateStr <= partialBandEnd;
   const valid = activities.filter(a=>a.partialId===selectedPartialId&&a.status!=='Cancelada');
   const done=valid.filter(a=>a.status==='Completada').length;
   const overdue=valid.filter(a=>a.status==='Atrasada').length;
@@ -243,6 +271,9 @@ export const PlanningPage: React.FC = () => {
         <button disabled={creating} className="rounded bg-[#176b5d] p-2 text-white">Crear parcial</button>
         {partialError && <span role="alert">{partialError}</span>}
       </form>
+      <details className="mt-4 rounded border bg-white p-3 text-sm"><summary>Tutorial para profesores</summary><ol className="ml-5 mt-2 list-decimal"><li>Selecciona el parcial y una fecha del calendario.</li><li>Añade una actividad o importa el archivo con el formato requerido.</li><li>Consulta Replanificar si se suspende una jornada.</li><li>Vincula una foto desde Actividades o consulta los ajustes de inclusión.</li></ol></details>
+      <div className="mt-2 flex gap-4 text-sm"><Link className="underline" to={`/profesor/inclusion${selectedDayActivities[0] ? `?actividad=${encodeURIComponent(selectedDayActivities[0].id)}` : ''}`}>Ajustes de inclusión</Link><Link className="underline" to="/profesor/evidencias">Evidencias</Link></div>
+      <details className="mt-2 text-sm"><summary>Mis asignaciones institucionales (demostración)</summary><ul>{scopedData().assignments.map(a=>{const d=scopedData();return <li key={a.id}>{d.subjects.find(s=>s.id===a.subjectId)?.name} · {d.classes.find(c=>c.id===a.classId)?.name}</li>;})}</ul></details>
       {/* Main Grid: Monthly Calendar + Day Agenda Detail */}
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.6fr_.9fr]">
         {/* Calendar Area */}
@@ -266,17 +297,20 @@ export const PlanningPage: React.FC = () => {
               const date = `${monthPrefix}-${String(dayNum).padStart(2,'0')}`;
               const isToday = date === localDate(today);
               const isSelected = selectedDate === date;
+              const inPartialBand = isDateInSelectedPartial(date);
 
               return (
                 <div
                   key={dayNum}
                   onClick={() => handleDaySelect(dayNum)}
-                  className={`min-h-[82px] cursor-pointer border-r border-b border-[#e5e9e2] p-1.5 transition-colors hover:bg-[#f0f4ef] ${isSelected
-                      ? 'bg-[#eef5ef] ring-1 ring-[#176b5d] ring-inset'
-                      : isToday
-                        ? 'bg-[#f7faf6]'
-                        : ''
-                    }`}
+                  className={`min-h-[82px] cursor-pointer border-r border-b border-[#e5e9e2] p-1.5 transition-colors hover:bg-[#f0f4ef] ${inPartialBand
+                      ? 'bg-[#dfeee6]'
+                      : isSelected
+                        ? 'bg-[#eef5ef]'
+                        : isToday
+                          ? 'bg-[#f7faf6]'
+                          : ''
+                    } ${isSelected ? 'ring-1 ring-[#176b5d] ring-inset' : ''}`}
                 >
                   <div className="flex items-center justify-between text-xs">
                     <span
@@ -321,21 +355,29 @@ export const PlanningPage: React.FC = () => {
           </div>
 
           {/* Legend */}
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[#dce2da] bg-[#f7f8f5] px-4 py-3 text-[10px] text-[#7b8880]">
-            <span className="font-semibold uppercase tracking-wider text-[#526159]">
+          <div
+            role="list"
+            aria-label="Leyenda del calendario"
+            className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[#dce2da] bg-[#f7f8f5] px-4 py-3 text-[10px] text-[#7b8880]"
+          >
+            <span role="listitem" className="font-semibold uppercase tracking-wider text-[#526159]">
               Tipo de actividad:
             </span>
-            <span className="flex items-center gap-1.5">
-              <i className="h-2 w-2 bg-[#43816d]" /> Clase
+            <span role="listitem" className="flex items-center gap-1.5">
+              <i className="h-2 w-2 bg-[#43816d]" aria-hidden="true" /> Clase
             </span>
-            <span className="flex items-center gap-1.5">
-              <i className="h-2 w-2 bg-[#718ba0]" /> Deber
+            <span role="listitem" className="flex items-center gap-1.5">
+              <i className="h-2 w-2 bg-[#718ba0]" aria-hidden="true" /> Deber
             </span>
-            <span className="flex items-center gap-1.5">
-              <i className="h-2 w-2 bg-[#a36d3e]" /> Evaluación / Examen / Lección
+            <span role="listitem" className="flex items-center gap-1.5">
+              <i className="h-2 w-2 bg-[#a36d3e]" aria-hidden="true" /> Evaluación / Examen / Lección
+            </span>
+            <span role="listitem" className="flex items-center gap-1.5">
+              <i className="h-2 w-2 border border-[#176b5d] bg-[#dfeee6]" aria-hidden="true" /> Parcial
+              seleccionado{selectedPartial ? ` (${selectedPartial.name})` : ''}
             </span>
 
-            <div className="ml-auto">
+            <div className="ml-auto" aria-hidden="true">
             </div>
           </div>
         </div>

@@ -7,6 +7,7 @@ interface ImportPlanningModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: (summary: string) => void;
+  previewOnly?: boolean;
 }
 
 interface PreviewError {
@@ -69,6 +70,7 @@ export const ImportPlanningModal: React.FC<ImportPlanningModalProps> = ({
   isOpen,
   onClose,
   onSuccess,
+  previewOnly = false,
 }) => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [step, setStep] = useState<'upload' | 'preview'>('upload');
@@ -101,6 +103,7 @@ export const ImportPlanningModal: React.FC<ImportPlanningModalProps> = ({
 
   const hasBlockingErrors = previewErrors.length > 0 || rows.length === 0;
   const canConfirm =
+    !previewOnly &&
     !!preview &&
     !hasBlockingErrors &&
     parcialId !== null &&
@@ -148,11 +151,11 @@ export const ImportPlanningModal: React.FC<ImportPlanningModalProps> = ({
       const form = new FormData();
       form.append('file', selectedFile);
       const [previewResult, parcialesResult] = await Promise.allSettled([
-        api<PreviewResponse>('/api/v1/documentos/vista-previa', {
+        api<PreviewResponse>('/integraciones/n8n/importar', {
           method: 'POST',
           body: form,
         }),
-        api<Parcial[]>('/api/v1/parciales'),
+        previewOnly ? Promise.resolve([] as Parcial[]) : api<Parcial[]>('/api/v1/parciales'),
       ]);
       if (previewResult.status === 'rejected') throw previewResult.reason;
       const data = previewResult.value;
@@ -532,7 +535,7 @@ export const ImportPlanningModal: React.FC<ImportPlanningModalProps> = ({
                 ? 'Guardando...'
                 : hasBlockingErrors
                   ? 'Corrige los errores para importar'
-                  : 'Confirmar e incorporar a la planificación'}
+                  : previewOnly ? 'Solo vista previa' : 'Confirmar e incorporar a la planificación'}
             </button>
           </div>
         </div>

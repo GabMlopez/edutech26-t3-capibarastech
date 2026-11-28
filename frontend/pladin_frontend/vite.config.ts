@@ -7,7 +7,19 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'PLADIN_');
   const destination = env.PLADIN_API_URL || 'http://127.0.0.1:8000';
-  const proxy = {
+  const hook = env.PLADIN_N8N_IMPORT_URL ? new URL(env.PLADIN_N8N_IMPORT_URL) : null;
+  if (hook && (!env.PLADIN_N8N_IMPORT_KEY || !['http:', 'https:'].includes(hook.protocol) || hook.username || hook.password || hook.search || hook.hash || !hook.pathname.endsWith('/pladin-vista-previa'))) throw Error('Webhook de importación inválido');
+  const proxy: Record<string, import('vite').ProxyOptions> = {
+    '/integraciones/n8n/importar': {
+      target: hook?.origin || destination,
+      changeOrigin: !!hook,
+      rewrite: () => hook?.pathname || '/api/v1/documentos/vista-previa',
+      configure(server) { server.on('proxyReq', request => {
+        request.removeHeader('X-API-Key'); request.removeHeader('X-Pladin-Webhook-Key');
+        if (hook) request.setHeader('X-Pladin-Webhook-Key', env.PLADIN_N8N_IMPORT_KEY);
+        else if (env.PLADIN_API_KEY) request.setHeader('X-API-Key',env.PLADIN_API_KEY);
+      }); },
+    },
     '/api/v1': {
       target: destination,
       configure(server) {
@@ -24,7 +36,7 @@ export default defineConfig(({ mode }) => {
     configurePreviewServer(server) { server.middlewares.use(guard); },
   };
   function guard(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse, next: () => void) {
-    if (!req.url?.startsWith('/api/v1')) return next();
+    if (!req.url?.startsWith('/api/v1') && !req.url?.startsWith('/integraciones/n8n/importar')) return next();
     const host = req.headers.host ?? '';
     const expected = `http://${host}`;
     const origin = req.headers.origin;

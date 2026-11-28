@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useOutletContext } from 'react-router-dom';
+import { useOutletContext, useSearchParams } from 'react-router-dom';
 import { Icon } from '@/components/common/Icon';
 import { Modal } from '@/components/common/Modal';
 import { InclusionAdjustment, InclusionCategory } from '@/types/inclusion';
@@ -16,6 +16,7 @@ const CATEGORIES: InclusionCategory[] = [
 ];
 
 export const InclusionPage: React.FC = () => {
+  const [query]=useSearchParams(); const preset=query.get('actividad')??'';
   const { setNotice } = useOutletContext<LayoutContextType>();
   const [adjustments, setAdjustments] = useState<InclusionAdjustment[]>([]);
   const [activities, setActivities] = useState<Activity[]>([]);
@@ -26,7 +27,7 @@ export const InclusionPage: React.FC = () => {
   const [newTitle, setNewTitle] = useState('');
   const [newCategory, setNewCategory] = useState<InclusionCategory>('Adaptaciones de evaluación');
   const [newSummary, setNewSummary] = useState('');
-  const [selectedActivityId, setSelectedActivityId] = useState('');
+  const [selectedActivityId, setSelectedActivityId] = useState(preset);
   const [newNotes, setNewNotes] = useState('');
 
   useEffect(() => {
@@ -93,7 +94,7 @@ export const InclusionPage: React.FC = () => {
           </h1>
           <p className="mt-2 text-[13px] text-[#77837c]">
             Lista de verificación de adaptaciones curriculares, metodológicas y de acceso aplicadas a tus actividades.
-          </p>
+          </p><p className="text-xs text-[#62736b]">Los ajustes de esta versión se guardan en este navegador.</p>
         </div>
 
         <div className="flex flex-wrap gap-2">

@@ -6,7 +6,8 @@ import { NoticeBanner } from '@/components/common/NoticeBanner';
 import { ActivityFormModal } from '@/components/activities/ActivityFormModal';
 import { ImportPlanningModal } from '@/components/planning/ImportPlanningModal';
 import { DelayJustificationModal } from '@/components/activities/DelayJustificationModal';
-import { AIAssistantModal } from '@/components/ai/AIAssistantModal';
+import { Guide } from '@/components/ai/Guide';
+import { Modal } from '@/components/common/Modal';
 import { Icon } from '@/components/common/Icon';
 import { Activity } from '@/types/activity';
 import { activitiesService } from '@/services/api/activities.service';
@@ -111,11 +112,11 @@ export const ProfessorLayout: React.FC = () => {
       <button
         onClick={() => setIsAIAssistantOpen(true)}
         className="fixed bottom-6 right-6 z-40 flex items-center gap-2 rounded-full bg-[#176b5d] px-4 py-2.5 text-xs font-semibold text-white shadow-lg transition-transform hover:bg-[#12594d] hover:scale-105 active:scale-95"
-        aria-label="Abrir asistente de planificación IA"
-        title="Asistente de planificación IA"
+        aria-label="Abrir asistente de navegación"
+        title="Asistente de navegación"
       >
         <Icon name="sparkles" size={17} />
-        <span className="hidden sm:inline">Asistente IA</span>
+        <span className="hidden sm:inline">Asistente</span>
       </button>
 
       {/* Global Modals */}
@@ -142,14 +143,7 @@ export const ProfessorLayout: React.FC = () => {
         onSave={handleSaveDelayJustification}
       />
 
-      <AIAssistantModal
-        isOpen={isAIAssistantOpen}
-        onClose={() => setIsAIAssistantOpen(false)}
-        onSuccessNotice={msg => {
-          showNotice(msg, 'success');
-          setRefreshKey(prev => prev + 1);
-        }}
-      />
+      <Modal isOpen={isAIAssistantOpen} onClose={()=>setIsAIAssistantOpen(false)} title="Guía de Pladin" category="Navegación"><Guide/></Modal>
     </div>
   );
 };

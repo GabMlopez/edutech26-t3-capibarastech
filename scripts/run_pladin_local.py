@@ -110,6 +110,7 @@ def main():
         "http://127.0.0.1:5173",
         "http://127.0.0.1:5678/webhook/pladin-replanificar",
     )
+    import_hook = "http://127.0.0.1:5678/webhook/pladin-vista-previa"
     db.parent.mkdir(parents=True, exist_ok=True)
     key, hook_key = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     name = "pladin-local-" + secrets.token_hex(4)
@@ -132,8 +133,14 @@ def main():
             temp = Path(path)
             # Only Docker's mapped directory can access these short-lived credentials.
             temp.chmod(0o755)
-            flow = json.loads((ROOT / "n8n/replanificar.json").read_text())
-            flow["id"] = "pladinLocalReplan01"
+            flow_ids = {
+                "replanificar": "pladinLocalReplan01",
+                "vista-previa-documentos": "pladinLocalImport01",
+            }
+            flows = [
+                dict(json.loads((ROOT / f"n8n/{slug}.json").read_text()), id=flow_id)
+                for slug, flow_id in flow_ids.items()
+            ]
             creds = []
             for i, (node_type, header, value) in enumerate(
                 [
@@ -150,15 +157,18 @@ def main():
                         "data": {"name": header, "value": value},
                     }
                 )
-                for n in flow["nodes"]:
+                for n in (node for flow in flows for node in flow["nodes"]):
                     if n["type"].endswith("." + node_type):
                         n["credentials"] = {"httpHeaderAuth": {"id": cid, "name": cid}}
             (temp / "credentials.json").write_text(json.dumps(creds))
-            (temp / "workflow.json").write_text(json.dumps(flow))
+            (temp / "workflow.json").write_text(json.dumps(flows))
             for cmd in [
                 ("import:credentials", "--input=/setup/credentials.json"),
                 ("import:workflow", "--input=/setup/workflow.json"),
-                ("publish:workflow", "--id=pladinLocalReplan01"),
+                *(
+                    ("publish:workflow", f"--id={flow_id}")
+                    for flow_id in flow_ids.values()
+                ),
             ]:
                 sp.run(
                     [*docker, "-v", f"{temp}:/setup:ro", IMAGE, *cmd],
@@ -179,6 +189,7 @@ def main():
             stdout=sp.DEVNULL,
         )
         wait(hook, protected=True)
+        wait(import_hook, protected=True)
         env = {
             **os.environ,
             "PLADIN_API_KEY": key,
@@ -212,7 +223,12 @@ def main():
             sp.Popen(
                 ["npm", "run", "dev", "--", "--port", "5173", "--strictPort"],
                 cwd=FRONT,
-                env={**env, "PLADIN_API_URL": api},
+                env={
+                    **env,
+                    "PLADIN_API_URL": api,
+                    "PLADIN_N8N_IMPORT_URL": import_hook,
+                    "PLADIN_N8N_IMPORT_KEY": hook_key,
+                },
                 start_new_session=True,
             )
         )

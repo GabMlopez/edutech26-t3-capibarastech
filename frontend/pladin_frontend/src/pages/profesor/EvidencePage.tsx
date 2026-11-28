@@ -1,3 +1,4 @@
+import { LocalEvidence } from '@/components/ai/Guide';
 import React, { useState, useEffect } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { Icon } from '@/components/common/Icon';
@@ -67,7 +68,7 @@ export const EvidencePage: React.FC = () => {
   };
 
   return (
-    <div>
+    <div><LocalEvidence/>
       {/* Header */}
       <div className="flex flex-col justify-between gap-5 border-b border-[#dce2da] pb-6 lg:flex-row lg:items-end">
         <div>
