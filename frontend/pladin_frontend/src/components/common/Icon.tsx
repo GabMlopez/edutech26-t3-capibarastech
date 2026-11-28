@@ -27,6 +27,7 @@ import {
   FileCheck,
   HeartHandshake,
   AlertTriangle,
+  Mic,
 } from 'lucide-react';
 
 export type IconName =
@@ -56,7 +57,8 @@ export type IconName =
   | 'trash'
   | 'evidence'
   | 'inclusion'
-  | 'warning';
+  | 'warning'
+  | 'mic';
 
 interface IconProps {
   name: IconName;
@@ -122,6 +124,8 @@ export const Icon: React.FC<IconProps> = ({ name, size = 17, className = '' }) =
       return <HeartHandshake {...iconProps} />;
     case 'warning':
       return <AlertTriangle {...iconProps} />;
+    case 'mic':
+      return <Mic {...iconProps} />;
     default:
       return <Calendar {...iconProps} />;
   }

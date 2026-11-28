@@ -12,7 +12,7 @@ interface ChatReply {
  resumen_ia?: string;
  modelo_ia?: string;
 }
-const allowedPaths = new Set(['/profesor/planificaciones','/profesor/actividades','/profesor/evidencias','/profesor/inclusion','/profesor/replanificar','/profesor/notificaciones']);
+const allowedPaths = new Set(['/profesor/planificaciones','/profesor/planificaciones/agenda','/profesor/evidencias','/profesor/gestion-academica','/profesor/notificaciones','/profesor/asistente']);
 async function chat(mensaje:string, historial:{pregunta:string;respuesta:string}[]):Promise<ChatReply>{
  const res=await fetch('/integraciones/n8n/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mensaje,historial})});
  if(!res.headers.get('content-type')?.includes('application/json')) throw Error('El asistente n8n no está disponible.');

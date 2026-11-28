@@ -9,7 +9,7 @@ export const mockNotifications: AcademicNotification[] = [
     date: '2026-11-27',
     timeAgo: 'Hace 2 horas',
     read: false,
-    actionUrl: '/profesor/actividades',
+    actionUrl: '/profesor/planificaciones/agenda',
   },
   {
     id: 'notif-2',
@@ -19,7 +19,7 @@ export const mockNotifications: AcademicNotification[] = [
     date: '2026-11-26',
     timeAgo: 'Ayer',
     read: false,
-    actionUrl: '/profesor/replanificar',
+    actionUrl: '/profesor/planificaciones',
   },
   {
     id: 'notif-3',
@@ -39,7 +39,7 @@ export const mockNotifications: AcademicNotification[] = [
     date: '2026-11-25',
     timeAgo: 'Hace 2 días',
     read: true,
-    actionUrl: '/profesor/replanificar',
+    actionUrl: '/profesor/planificaciones',
   },
   {
     id: 'notif-5',

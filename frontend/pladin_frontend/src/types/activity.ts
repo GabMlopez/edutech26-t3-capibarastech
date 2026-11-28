@@ -6,6 +6,8 @@ export interface Activity {
   id: string;
   title: string;
   description?: string;
+  /** Tema curricular asociado (texto libre que puede registrar o casar con un tema del parcial). */
+  tema?: string;
   type: ActivityType;
   date: string; // YYYY-MM-DD
   startTime: string; // HH:mm
@@ -23,8 +25,15 @@ export interface Activity {
   partialId: string;
   hasEvidence?: boolean;
   hasInclusionAdjustment?: boolean;
+  /** Switch accionado por el profesor durante la carga/edición de la actividad (DCI). */
+  ajusteInclusion?: boolean;
+  /** Detalle práctico de la adaptación cuando el switch está activo. */
+  detalleInclusion?: string;
   delayReason?: string;
   delayJustification?: string;
+  justificacionAtraso?: string;
+  /** Fecha original de la actividad antes de una replanificación diferida. */
+  fechaOriginal?: string | null;
 }
 
 export interface ActivityFilterOptions {

@@ -33,6 +33,7 @@ export default defineConfig(({ mode }) => {
   const integrations = [
     ['/integraciones/n8n/chat',env.PLADIN_N8N_CHAT_URL,'/pladin-chatbot'],
     ['/integraciones/n8n/reporte',env.PLADIN_N8N_REPORT_URL,'/pladin-reporte'],
+    ['/integraciones/n8n/planificar',env.PLADIN_N8N_GENERAR_URL,'/pladin-generar-semana'],
   ];
   for (const [route, url, expectedPath] of integrations) {
     if (!url) continue;
@@ -50,6 +51,10 @@ export default defineConfig(({ mode }) => {
   };
   function guard(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse, next: () => void) {
     if (!req.url?.startsWith('/api/v1') && !req.url?.startsWith('/integraciones/n8n/')) return next();
+    if (req.url.split('?')[0] === '/integraciones/n8n/planificar' && !env.PLADIN_N8N_GENERAR_URL) {
+      res.writeHead(503, {'Content-Type':'application/json'}).end(JSON.stringify({detail:'Configura PLADIN_N8N_GENERAR_URL para generar actividades.'}));
+      return;
+    }
     const host = req.headers.host ?? '';
     const expected = `http://${host}`;
     const origin = req.headers.origin;

@@ -100,7 +100,7 @@ export const SubjectsPage: React.FC = () => {
                 Ver planificación →
               </Link>
               <Link
-                to="/profesor/actividades"
+                to="/profesor/planificaciones/agenda"
                 className="text-[#65766c] hover:text-[#1d2c25] hover:underline"
               >
                 Actividades

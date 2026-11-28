@@ -12,11 +12,9 @@ interface HeaderProps {
 const sectionTitles: Record<string, string> = {
   '/profesor': 'Planificaciones',
   '/profesor/planificaciones': 'Planificaciones',
-  '/profesor/planificaciones/agenda': 'Planificaciones · Agenda detallada',
-  '/profesor/actividades': 'Gestión de actividades',
+  '/profesor/planificaciones/agenda': 'Agenda semanal detallada',
+  '/profesor/evidencias': 'Evidencias de seguimiento',
   '/profesor/gestion-academica': 'Gestión académica',
-  '/profesor/inclusion': 'Ajustes de inclusión educativa',
-  '/profesor/replanificar': 'Replanificación del cronograma',
   '/profesor/asistente': 'Asistente de planificación IA',
   '/profesor/notificaciones': 'Notificaciones académicas',
 };

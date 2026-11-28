@@ -14,15 +14,14 @@ interface NavItem {
   to: string;
   label: string;
   icon: IconName;
-  matchPrefix?: boolean;
+  match?: 'exact' | 'prefix';
 }
 
 const navItems: NavItem[] = [
-  { to: '/profesor/planificaciones', label: 'Planificaciones', icon: 'calendar', matchPrefix: true },
-  { to: '/profesor/actividades', label: 'Actividades', icon: 'layers' },
-  { to: '/profesor/gestion-academica', label: 'Gestión académica', icon: 'book', matchPrefix: true },
-  { to: '/profesor/inclusion', label: 'Ajustes de inclusión', icon: 'inclusion' },
-  { to: '/profesor/replanificar', label: 'Replanificar', icon: 'refresh' },
+  { to: '/profesor/planificaciones/agenda', label: 'Agenda semanal', icon: 'calendar', match: 'exact' },
+  { to: '/profesor/planificaciones', label: 'Planificaciones', icon: 'layers', match: 'prefix' },
+  { to: '/profesor/gestion-academica', label: 'Gestión académica', icon: 'book', match: 'prefix' },
+  { to: '/profesor/evidencias', label: 'Evidencias de seguimiento', icon: 'evidence' },
 ];
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -71,8 +70,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Navigation */}
       <nav className="flex-1 space-y-1 overflow-y-auto text-[13px]">
         {navItems.map(item => {
-          const isActive = item.matchPrefix
-            ? location.pathname.startsWith(item.to)
+          const isActive = item.match
+            ? item.match === 'exact'
+              ? location.pathname === item.to
+              : location.pathname.startsWith(item.to)
             : location.pathname === item.to;
 
           return (
@@ -165,8 +166,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </p>
       <nav className="flex-1 space-y-1 overflow-y-auto text-[13px]">
         {navItems.map(item => {
-          const isActive = item.matchPrefix
-            ? location.pathname.startsWith(item.to)
+          const isActive = item.match
+            ? item.match === 'exact'
+              ? location.pathname === item.to
+              : location.pathname.startsWith(item.to)
             : location.pathname === item.to;
 
           return (

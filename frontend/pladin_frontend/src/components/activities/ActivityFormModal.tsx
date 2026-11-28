@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Modal } from '@/components/common/Modal';
-import { Activity, ActivityType, ActivityStatus } from '@/types/activity';
+import { SpeechDictation } from '@/components/common/SpeechDictation';
+import { Activity, ActivityStatus, ActivityType } from '@/types/activity';
 import { planningService, localDate } from '@/services/api/planning.service';
 import { apiError } from '@/services/api/client';
 import type { PartialConfig } from '@/types/planning';
@@ -22,6 +23,7 @@ export const ActivityFormModal: React.FC<ActivityFormModalProps> = ({
 }) => {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [tema, setTema] = useState('');
   const [type, setType] = useState<ActivityType>('Clase');
   const [date, setDate] = useState(defaultDate || localDate());
   const [startTime, setStartTime] = useState('07:00');
@@ -32,11 +34,14 @@ export const ActivityFormModal: React.FC<ActivityFormModalProps> = ({
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<ActivityStatus>('Programada');
+  const [ajusteInclusion, setAjusteInclusion] = useState(false);
+  const [detalleInclusion, setDetalleInclusion] = useState('');
 
   useEffect(() => {
     if (initialData) {
       setTitle(initialData.title);
       setDescription(initialData.description || '');
+      setTema(initialData.tema || initialData.topicName || '');
       setType(initialData.type);
       setDate(initialData.date);
       setStartTime(initialData.startTime);
@@ -44,9 +49,12 @@ export const ActivityFormModal: React.FC<ActivityFormModalProps> = ({
       setClassroom(initialData.classroom);
       setPartialId(initialData.partialId);
       setStatus(initialData.status === 'Atrasada' ? 'Programada' : initialData.status);
+      setAjusteInclusion(!!initialData.ajusteInclusion);
+      setDetalleInclusion(initialData.detalleInclusion || '');
     } else {
       setTitle('');
       setDescription('');
+      setTema('');
       setType('Clase');
       setDate(defaultDate || localDate());
       setStartTime('07:00');
@@ -54,6 +62,8 @@ export const ActivityFormModal: React.FC<ActivityFormModalProps> = ({
       setClassroom('Aula 14');
       setPartialId('');
       setStatus('Programada');
+      setAjusteInclusion(false);
+      setDetalleInclusion('');
     }
   }, [initialData, defaultDate, isOpen]);
 
@@ -61,41 +71,52 @@ export const ActivityFormModal: React.FC<ActivityFormModalProps> = ({
     if (!isOpen) return;
     let active = true;
     setError('');
-    planningService.getPartials().then(data => { if(active) setPartials(data); })
-      .catch(e => { if(active) setError(apiError(e)); });
+    planningService.getPartials().then(data => { if (active) setPartials(data); })
+      .catch(e => { if (active) setError(apiError(e)); });
     return () => { active = false; };
   }, [isOpen]);
 
   const eligible = partials.filter(p => p.startDate <= date && date <= p.endDate);
-  const chosen = eligible.find(p => p.id === partialId)?.id ?? (eligible.length === 1 ? eligible[0].id : '');
+  const chosen = eligible.find(p => p.id === partialId)?.id ?? (eligible.length === 1 ? eligible[0]?.id ?? '' : '');
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !chosen || saving) return;
+    if (startTime && endTime && endTime <= startTime) {
+      setError('La hora fin debe ser posterior a la hora de inicio.');
+      return;
+    }
     setSaving(true);
     setError('');
     try {
-
-    await onSave({
-      title: title.trim(),
-      description: description.trim(),
-      type,
-      date,
-      startTime,
-      endTime,
-      classroom,
-      subjectId:'',subjectName:'Sin asignatura',courseId:'',courseName:'Sin curso',parallel:'',
-      status,
-      weekNumber: 0,
-      partialId: chosen,
-    });
-    onClose();
-    } catch(e) { setError(apiError(e)); } finally { setSaving(false); }
+      await onSave({
+        title: title.trim(),
+        description: description.trim(),
+        tema: tema.trim() || undefined,
+        type,
+        date,
+        startTime,
+        endTime,
+        classroom,
+        subjectId: '',
+        subjectName: 'Sin asignatura',
+        courseId: '',
+        courseName: 'Sin curso',
+        parallel: '',
+        status,
+        weekNumber: 0,
+        partialId: chosen,
+        ajusteInclusion,
+        detalleInclusion: ajusteInclusion ? detalleInclusion.trim() || undefined : undefined,
+      });
+      onClose();
+    } catch (e) { setError(apiError(e)); } finally { setSaving(false); }
   };
 
   return (
     <Modal
       isOpen={isOpen}
-      onClose={() => {if (!saving) onClose();}}
+      onClose={() => { if (!saving) onClose(); }}
       title={initialData ? 'Editar actividad académica' : 'Nueva actividad académica'}
       category="Gestión de actividades"
       maxWidth="lg"
@@ -103,9 +124,9 @@ export const ActivityFormModal: React.FC<ActivityFormModalProps> = ({
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         <label className="block text-xs font-semibold">Parcial
-          <select required value={chosen} onChange={e=>setPartialId(e.target.value)} className="mt-1 block w-full border bg-white p-2">
+          <select required value={chosen} onChange={e => setPartialId(e.target.value)} className="mt-1 block w-full border bg-white p-2">
             <option value="">Selecciona un parcial para la fecha</option>
-            {eligible.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+            {eligible.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </label>
         <div>
@@ -124,13 +145,27 @@ export const ActivityFormModal: React.FC<ActivityFormModalProps> = ({
 
         <div>
           <label className="block text-xs font-semibold text-[#46564d]">
+            Tema curricular
+            <input
+              type="text"
+              value={tema}
+              onChange={e => setTema(e.target.value)}
+              placeholder="Ej. Cinemática: MRU y MRUV"
+              className="mt-1.5 w-full border border-[#d4ddd4] bg-white px-3 py-2.5 text-xs text-[#293831] outline-none focus:border-[#176b5d]"
+            />
+          </label>
+          <p className="mt-1 text-[11px] text-[#89948e]">El tema puede registrarse o casarse con un tema del parcial al guardarse.</p>
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold text-[#46564d]">
             Descripción o contenido a desarrollar
-            <textarea
-              rows={2}
+            <SpeechDictation
               value={description}
-              onChange={e => setDescription(e.target.value)}
-              placeholder="Detalle conceptual, ejercicios o instrucciones..."
-              className="mt-1.5 w-full border border-[#d4ddd4] bg-white px-3 py-2 text-xs text-[#293831] outline-none focus:border-[#176b5d]"
+              onValueChange={setDescription}
+              placeholder="Detalle conceptual, ejercicios o instrucciones... (dicta o escribe)"
+              maxLength={2000}
+              id="actividad-descripcion"
             />
           </label>
         </div>
@@ -222,18 +257,43 @@ export const ActivityFormModal: React.FC<ActivityFormModalProps> = ({
           </div>
         </div>
 
+        {/* Ajuste de inclusión: switch accionado por el docente (DCI). */}
+        <div className="border border-[#dce2da] bg-[#fbfcf9] p-3.5">
+          <label className="flex cursor-pointer items-start gap-2 text-xs font-semibold text-[#46564d]">
+            <input
+              type="checkbox"
+              checked={ajusteInclusion}
+              onChange={e => setAjusteInclusion(e.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-[#176b5d]"
+            />
+            <span>
+              Aplicar ajuste de inclusión curricular (DCI) a esta actividad
+              <span className="mt-1 block text-[11px] font-normal text-[#718078]">
+                El docente activa el switch y describe la adaptación; no se infiere del dictado.
+              </span>
+            </span>
+          </label>
+          {ajusteInclusion && (
+            <div className="mt-3">
+              <label className="block text-xs font-semibold text-[#46564d]">
+                Detalle de la adaptación
+                <textarea
+                  rows={2}
+                  value={detalleInclusion}
+                  onChange={e => setDetalleInclusion(e.target.value)}
+                  placeholder="Ej. Material visual ampliado y tiempo adicional en taller..."
+                  className="mt-1.5 w-full border border-[#d4ddd4] bg-white px-3 py-2 text-xs text-[#293831] outline-none focus:border-[#176b5d]"
+                />
+              </label>
+            </div>
+          )}
+        </div>
+
         <div className="mt-6 flex justify-end gap-2 border-t border-[#e5e9e2] pt-4">
-          <button
-            type="button"
-            onClick={() => {if (!saving) onClose();}}
-            className="px-4 py-2.5 text-xs font-medium text-[#718078] hover:text-[#202b28]"
-          >
+          <button type="button" onClick={() => { if (!saving) onClose(); }} className="px-4 py-2.5 text-xs font-medium text-[#718078] hover:text-[#202b28]">
             Cancelar
           </button>
-          <button
-            type="submit" disabled={saving || !chosen}
-            className="bg-[#176b5d] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#12594d] disabled:opacity-40"
-          >
+          <button type="submit" disabled={saving || !chosen} className="bg-[#176b5d] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#12594d] disabled:opacity-40">
             {initialData ? 'Guardar cambios' : 'Registrar actividad'}
           </button>
         </div>

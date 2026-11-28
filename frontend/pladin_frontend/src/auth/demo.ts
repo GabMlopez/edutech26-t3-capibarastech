@@ -11,7 +11,7 @@ export const SESSION = 'pladin.session.preview.v1';
 export const demoPassword = 'PladinDemo#2026';
 export const demoEmails = {administrador:'admin@pladin.test',supervisor:'supervisor@pladin.test',profesor:'profesor@pladin.test'};
 export const roleLabels: Record<UserRole,string> = {administrador:'Administrador general',supervisor:'Supervisor de área',profesor:'Profesor'};
-export const dashboards: Record<UserRole,string> = {administrador:'/admin/dashboard',supervisor:'/supervisor/dashboard',profesor:'/profesor/planificaciones'};
+export const dashboards: Record<UserRole,string> = {administrador:'/admin/dashboard',supervisor:'/supervisor/dashboard',profesor:'/profesor/planificaciones/agenda'};
 const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const normalize = (email:string)=>email.trim().toLowerCase();
 const hex=(buf:ArrayBuffer)=>Array.from(new Uint8Array(buf),b=>b.toString(16).padStart(2,'0')).join('');

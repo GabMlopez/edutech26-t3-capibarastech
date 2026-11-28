@@ -12,12 +12,14 @@ import { Icon } from '@/components/common/Icon';
 import { Activity } from '@/types/activity';
 import { activitiesService } from '@/services/api/activities.service';
 import { notificationsService } from '@/services/api/notifications.service';
+import { EvidenceRegisterModal } from '@/components/evidencias/EvidenceRegisterModal';
 
 export interface LayoutContextType {
   setNotice: (msg: string, type?: 'info' | 'warning' | 'success') => void;
   openNewActivityModal: (defaultDate?: string) => void;
   openImportModal: () => void;
   openDelayModal: (activity: Activity) => void;
+  openEvidenceRegister: (activity?: Activity) => void;
   openAIAssistant: () => void;
   refreshActivitiesKey: number;
 }
@@ -33,6 +35,8 @@ export const ProfessorLayout: React.FC = () => {
   const [defaultActivityDate, setDefaultActivityDate] = useState<string | undefined>();
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [delayActivity, setDelayActivity] = useState<Activity | null>(null);
+  const [evidenceActivity, setEvidenceActivity] = useState<Activity | null>(null);
+  const [isEvidenceOpen, setIsEvidenceOpen] = useState(false);
   const [isAIAssistantOpen, setIsAIAssistantOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -59,7 +63,11 @@ export const ProfessorLayout: React.FC = () => {
   };
 
   const handleSaveDelayJustification = async (activityId: string, reason: string, justification: string) => {
-    await activitiesService.justifyDelay(activityId, reason, justification).catch(e => showNotice(e.message, 'warning'));
+    const updated = await activitiesService.justifyDelay(activityId, reason, justification).catch(e => { showNotice(e.message, 'warning'); return null; });
+    if (updated) {
+      showNotice(`Atraso justificado. La actividad se mantiene como red hasta la confirmación de replanificación.`);
+      setRefreshKey(prev => prev + 1);
+    }
   };
 
   const contextValue: LayoutContextType = {
@@ -70,6 +78,10 @@ export const ProfessorLayout: React.FC = () => {
     },
     openImportModal: () => setIsImportModalOpen(true),
     openDelayModal: (activity: Activity) => setDelayActivity(activity),
+    openEvidenceRegister: (activity?: Activity) => {
+      setEvidenceActivity(activity ?? null);
+      setIsEvidenceOpen(true);
+    },
     openAIAssistant: () => setIsAIAssistantOpen(true),
     refreshActivitiesKey: refreshKey,
   };
@@ -143,7 +155,17 @@ export const ProfessorLayout: React.FC = () => {
         onSave={handleSaveDelayJustification}
       />
 
-      <Modal isOpen={isAIAssistantOpen} onClose={()=>setIsAIAssistantOpen(false)} title="Guía de Pladin" category="Navegación"><Guide/></Modal>
+      <EvidenceRegisterModal
+        isOpen={isEvidenceOpen}
+        onClose={() => setIsEvidenceOpen(false)}
+        activity={evidenceActivity}
+        onSaved={() => {
+          showNotice('Evidencia registrada correctamente.', 'success');
+          setRefreshKey(prev => prev + 1);
+        }}
+      />
+
+      <Modal isOpen={isAIAssistantOpen} onClose={() => setIsAIAssistantOpen(false)} title="Guía de Pladin" category="Navegación"><Guide /></Modal>
     </div>
   );
 };

@@ -22,6 +22,21 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   return payload as T;
 }
 
+/** Descarga un archivo (p.ej. evidencia) como blob binario. */
+export async function apiBlob(path: string, options: RequestInit = {}): Promise<Blob> {
+  const headers = new Headers(options.headers);
+  let response: Response;
+  try {
+    response = await fetch(path, { ...options, headers });
+  } catch {
+    throw new Error('No se pudo conectar con la API de Pladin.');
+  }
+  if (!response.ok) {
+    throw new Error(`No se pudo descargar el archivo (${response.status}).`);
+  }
+  return await response.blob();
+}
+
 export function apiError(error: unknown) {
   return error instanceof Error ? error.message : 'No se completó la operación.';
 }

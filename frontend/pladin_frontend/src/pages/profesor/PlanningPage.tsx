@@ -10,6 +10,7 @@ import { Activity, ActivityType, ActivityStatus } from '@/types/activity';
 import { PartialConfig } from '@/types/planning';
 import { activitiesService } from '@/services/api/activities.service';
 import { localDate, planningService } from '@/services/api/planning.service';
+
 import { LayoutContextType } from '@/layouts/ProfessorLayout';
 
 export const PlanningPage: React.FC = () => {
@@ -19,6 +20,14 @@ export const PlanningPage: React.FC = () => {
   const [activities, setActivities] = useState<Activity[]>([]);
   const [partials, setPartials] = useState<PartialConfig[]>([]);
   const [selectedPartialId, setSelectedPartialId] = useState('');
+  const [topicProgress, setTopicProgress] = useState<{total:number;completed:number} | null>(null);
+  useEffect(() => {
+    if (!selectedPartialId) { return; }
+    let active = true;
+    setTopicProgress(null);
+    planningService.getTemaResumen(selectedPartialId).then(r => { if(active) setTopicProgress({total:r.total, completed:r.completados}); }).catch(e => { if(active) setNotice(apiError(e),'warning'); });
+    return () => { active = false; };
+  }, [selectedPartialId, refreshActivitiesKey, setNotice]);
 
   // Month navigation (e.g. Noviembre 2026)
   const [monthOffset, setMonthOffset] = useState(0);
@@ -90,7 +99,7 @@ export const PlanningPage: React.FC = () => {
   const valid = activities.filter(a=>a.partialId===selectedPartialId&&a.status!=='Cancelada');
   const done=valid.filter(a=>a.status==='Completada').length;
   const overdue=valid.filter(a=>a.status==='Atrasada').length;
-  const progress=valid.length?Math.round(100*done/valid.length):0;
+
   const monthDays = Array.from({ length: daysInMonth }, (_, i) => i + 1);
 
   // Filtered activities
@@ -188,41 +197,6 @@ export const PlanningPage: React.FC = () => {
 
       {/* Month Navigation + Filters */}
       <div className="mt-6 flex flex-col justify-between gap-4 border-b border-[#dce2da] pb-5 lg:flex-row lg:items-center">
-        {/* Month selector with Prev/Next buttons */}
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2">
-            <h2 className="text-xl font-bold tracking-tight text-[#1d2c25]">
-              {currentMonthName}
-            </h2>
-            <span className="rounded-sm bg-[#e5ebe4] px-2 py-1 text-[10px] font-semibold uppercase text-[#65766c]">
-              {selectedPartial?.name || 'Sin parcial seleccionado'}
-            </span>
-          </div>
-
-          <div className="flex items-center overflow-hidden rounded border border-[#d7ded6] bg-white text-xs">
-            <button
-              onClick={() => setMonthOffset(prev => prev - 1)}
-              className="px-2.5 py-1 text-[#718078] hover:bg-[#f0f3ee] hover:text-[#1d2c25]"
-              title="Mes anterior"
-            >
-              ←
-            </button>
-            <button
-              onClick={() => setMonthOffset(0)}
-              className="border-x border-[#d7ded6] px-2.5 py-1 font-medium text-[#718078] hover:bg-[#f0f3ee]"
-            >
-              Actual
-            </button>
-            <button
-              onClick={() => setMonthOffset(prev => prev + 1)}
-              className="px-2.5 py-1 text-[#718078] hover:bg-[#f0f3ee] hover:text-[#1d2c25]"
-              title="Mes siguiente"
-            >
-              →
-            </button>
-          </div>
-        </div>
-
         {/* Filters */}
         <div className="flex flex-wrap items-center gap-2">
           {/* Subject Filter */}
@@ -232,9 +206,7 @@ export const PlanningPage: React.FC = () => {
             className="rounded border border-[#d7ded6] bg-white px-3 py-1.5 text-xs text-[#293831] outline-none"
           >
             <option value="Todas">Todas las materias</option>
-            <option value="Física">Física</option>
-            <option value="Matemáticas">Matemáticas</option>
-            <option value="Informática">Informática</option>
+            {[...new Set(activities.map(a => a.subjectName))].map(name => <option key={name} value={name}>{name}</option>)}
           </select>
 
           {/* Type Filter */}
@@ -271,13 +243,48 @@ export const PlanningPage: React.FC = () => {
         <button disabled={creating} className="rounded bg-[#176b5d] p-2 text-white">Crear parcial</button>
         {partialError && <span role="alert">{partialError}</span>}
       </form>
-      <details className="mt-4 rounded border bg-white p-3 text-sm"><summary>Tutorial para profesores</summary><ol className="ml-5 mt-2 list-decimal"><li>Selecciona el parcial y una fecha del calendario.</li><li>Añade una actividad o importa el archivo con el formato requerido.</li><li>Consulta Replanificar si se suspende una jornada.</li><li>Vincula una foto desde Actividades o consulta los ajustes de inclusión.</li></ol></details>
-      <div className="mt-2 flex gap-4 text-sm"><Link className="underline" to={`/profesor/inclusion${selectedDayActivities[0] ? `?actividad=${encodeURIComponent(selectedDayActivities[0].id)}` : ''}`}>Ajustes de inclusión</Link><Link className="underline" to="/profesor/evidencias">Evidencias</Link></div>
+      <details className="mt-4 rounded border bg-white p-3 text-sm"><summary>Tutorial para profesores</summary><ol className="ml-5 mt-2 list-decimal"><li>Selecciona el parcial y una fecha del calendario.</li><li>Añade una actividad o importa el archivo con el formato requerido.</li><li>Revisa la propuesta del asistente antes de confirmar la incorporación.</li><li>Registra evidencias desde la vista detallada o desde Evidencias de seguimiento.</li></ol></details>
+      <div className="mt-2 flex gap-4 text-sm"><Link className="underline" to="/profesor/evidencias">Evidencias</Link></div>
       <details className="mt-2 text-sm"><summary>Mis asignaciones institucionales (demostración)</summary><ul>{scopedData().assignments.map(a=>{const d=scopedData();return <li key={a.id}>{d.subjects.find(s=>s.id===a.subjectId)?.name} · {d.classes.find(c=>c.id===a.classId)?.name}</li>;})}</ul></details>
       {/* Main Grid: Monthly Calendar + Day Agenda Detail */}
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.6fr_.9fr]">
         {/* Calendar Area */}
         <div className="border border-[#dce2da] bg-[#fbfcf9]">
+          {/* Month navigation (upper left) */}
+          <div className="flex items-center gap-3 border-b border-[#dce2da] bg-[#fbfcf9] px-4 py-3">
+            <div className="flex items-center gap-2">
+              <h2 className="text-xl font-bold tracking-tight text-[#1d2c25]">
+                {currentMonthName}
+              </h2>
+              <span className="rounded-sm bg-[#e5ebe4] px-2 py-1 text-[10px] font-semibold uppercase text-[#65766c]">
+                {selectedPartial?.name || 'Sin parcial seleccionado'}
+              </span>
+            </div>
+
+            <div className="ml-auto flex items-center overflow-hidden rounded border border-[#d7ded6] bg-white text-xs">
+              <button
+                onClick={() => setMonthOffset(prev => prev - 1)}
+                className="px-2.5 py-1 text-[#718078] hover:bg-[#f0f3ee] hover:text-[#1d2c25]"
+                title="Mes anterior"
+              >
+                ←
+              </button>
+              <button
+                onClick={() => setMonthOffset(0)}
+                className="border-x border-[#d7ded6] px-2.5 py-1 font-medium text-[#718078] hover:bg-[#f0f3ee]"
+              >
+                Actual
+              </button>
+              <button
+                onClick={() => setMonthOffset(prev => prev + 1)}
+                className="px-2.5 py-1 text-[#718078] hover:bg-[#f0f3ee] hover:text-[#1d2c25]"
+                title="Mes siguiente"
+              >
+                →
+              </button>
+            </div>
+          </div>
+
           {/* Weekday headers */}
           <div className="grid grid-cols-7 border-b border-[#dce2da] bg-[#f0f3ee] text-center text-[11px] font-semibold uppercase text-[#7c8981]">
             <div className="py-2.5">Dom</div>
@@ -331,6 +338,7 @@ export const PlanningPage: React.FC = () => {
                   </div>
 
                   <div className="mt-1 space-y-1">
+                    {activities.filter(a => a.fechaOriginal === date && a.date !== date).map(a => <div key={`original-${a.id}`} className="truncate bg-[#fdf5f3] px-1 text-[9px] text-[#b95039]" title={`Original: ${a.title}. Nueva fecha: ${a.date}`}>{a.title} → {a.date}</div>)}
                     {dayActs.slice(0, 2).map(a => (
                       <div
                         key={a.id}
@@ -492,10 +500,10 @@ export const PlanningPage: React.FC = () => {
         </div>
 
         <div className="mt-4 h-[5px] w-full bg-[#e3e8e1]">
-          <div className="h-full bg-[#43816d]" style={{width:`${progress}%`}} />
+          <div className="h-full bg-[#43816d]" style={{width: topicProgress?.total ? `${Math.round((100 * topicProgress.completed) / topicProgress.total)}%` : 0}} />
         </div>
         <p className="mt-2 text-right text-[10px] text-[#7e8a82]">
-          {progress}% de actividades completadas
+          {topicProgress ? `${topicProgress.completed}/${topicProgress.total} temas completados` : 'Temas no disponibles'}
         </p>
       </section>
 
