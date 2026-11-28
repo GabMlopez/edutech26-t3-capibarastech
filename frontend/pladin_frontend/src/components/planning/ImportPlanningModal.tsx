@@ -1,4 +1,6 @@
-import React, { useMemo, useRef, useState } from 'react';
+import { scopedData } from '@/auth/demo';
+import { planningService, type ApiTema } from '@/services/api/planning.service';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '@/components/common/Modal';
 import { Icon } from '@/components/common/Icon';
 import { api, apiError } from '@/services/api/client';
@@ -72,6 +74,11 @@ export const ImportPlanningModal: React.FC<ImportPlanningModalProps> = ({
   onSuccess,
   previewOnly = false,
 }) => {
+  const scope = scopedData();
+  const [subject, setSubject] = useState(''),
+    [course, setCourse] = useState(''),
+    [topic, setTopic] = useState('');
+  const [topics, setTopics] = useState<ApiTema[]>([]);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [step, setStep] = useState<'upload' | 'preview'>('upload');
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
@@ -86,6 +93,15 @@ export const ImportPlanningModal: React.FC<ImportPlanningModalProps> = ({
   const [isSemanasLoading, setIsSemanasLoading] = useState(false);
   const semanasRequest = useRef(0);
 
+  useEffect(() => {
+    setTopics([]);
+    setTopic('');
+    if (parcialId && subject)
+      void planningService
+        .getTemas(String(parcialId), scope.subjects.find(s => s.id === subject)?.name)
+        .then(setTopics)
+        .catch(e => setError(apiError(e)));
+  }, [parcialId, subject]);
   const rows = preview?.activities ?? [];
   const previewErrors = preview?.errors ?? [];
 
@@ -103,6 +119,9 @@ export const ImportPlanningModal: React.FC<ImportPlanningModalProps> = ({
 
   const hasBlockingErrors = previewErrors.length > 0 || rows.length === 0;
   const canConfirm =
+    !!subject &&
+    !!course &&
+    topics.some(t => t.nombre === topic) &&
     !previewOnly &&
     !!preview &&
     !hasBlockingErrors &&
@@ -217,14 +236,21 @@ export const ImportPlanningModal: React.FC<ImportPlanningModalProps> = ({
           if (!semana) {
             throw new Error(`La fecha ${a.fecha} está fuera de las semanas del parcial.`);
           }
-          return { ...a, semana_id: semana.id };
+          return {
+            ...a,
+            aula: '',
+            semana_id: semana.id,
+            asignatura: scope.subjects.find(s => s.id === subject)?.name,
+            curso_id: course,
+            tema: topic,
+          };
         });
       if (actividades.length === 0) {
         throw new Error('No hay actividades válidas para importar.');
       }
       const result = await api<ImportResponse>('/api/v1/actividades/importar', {
         method: 'POST',
-        body: JSON.stringify({ actividades }),
+        body: JSON.stringify({ actividades, confirmar: true }),
       });
       if (!result || typeof result.creadas !== 'number' || !Array.isArray(result.ids)) {
         throw new Error('La API no confirmó la importación.');
@@ -334,7 +360,7 @@ export const ImportPlanningModal: React.FC<ImportPlanningModalProps> = ({
               type="button"
               onClick={() => setStep('upload')}
               disabled={isImporting}
-              className="text-xs text-[#176b5d] hover:underline disabled:opacity-40"
+              className="text-xs text-[#176b5d] hover:bg-[#e2ede4] disabled:opacity-40"
             >
               ← Cambiar archivo
             </button>
@@ -428,6 +454,67 @@ export const ImportPlanningModal: React.FC<ImportPlanningModalProps> = ({
             </table>
           </div>
 
+          <div className="grid gap-2 sm:grid-cols-3">
+            <label>
+              Asignatura
+              <select
+                required
+                value={subject}
+                onChange={e => {
+                  setSubject(e.target.value);
+                  setCourse('');
+                }}
+                className="block w-full rounded border p-2"
+              >
+                <option value="">Selecciona</option>
+                {scope.subjects.map(s => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Curso
+              <select
+                required
+                value={course}
+                onChange={e => setCourse(e.target.value)}
+                className="block w-full rounded border p-2"
+              >
+                <option value="">Selecciona</option>
+                {scope.classes
+                  .filter(c =>
+                    scope.assignments.some(a => a.classId === c.id && a.subjectId === subject)
+                  )
+                  .map(c => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label>
+              Tema del supervisor
+              <select
+                required
+                value={topic}
+                onChange={e => setTopic(e.target.value)}
+                className="block w-full rounded border p-2"
+              >
+                <option value="">Selecciona parcial y tema</option>
+                {topics.map(t => (
+                  <option key={t.id} value={t.nombre}>
+                    {t.nombre}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <p className="text-xs">
+            La importación se vincula al tema seleccionado. El horario y aula se toman del curso en
+            cada fecha.
+          </p>
           {/* Partial + week mapping */}
           <div className="space-y-2">
             <label
@@ -474,7 +561,7 @@ export const ImportPlanningModal: React.FC<ImportPlanningModalProps> = ({
                       setParcialesError(apiError(e));
                     }
                   }}
-                  className="shrink-0 font-semibold underline"
+                  className="shrink-0 font-semibold rounded border border-[#cbd4cc] bg-[#edf3ee] px-3 py-1.5 text-[#176b5d]"
                 >
                   Reintentar
                 </button>
@@ -535,7 +622,9 @@ export const ImportPlanningModal: React.FC<ImportPlanningModalProps> = ({
                 ? 'Guardando...'
                 : hasBlockingErrors
                   ? 'Corrige los errores para importar'
-                  : previewOnly ? 'Solo vista previa' : 'Confirmar e incorporar a la planificación'}
+                  : previewOnly
+                    ? 'Solo vista previa'
+                    : 'Confirmar e incorporar a la planificación'}
             </button>
           </div>
         </div>

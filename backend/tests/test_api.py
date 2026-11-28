@@ -60,10 +60,15 @@ def test_preview_and_explicit_commit(client):
     activities = [
         {**row, "semana_id": semanas[0]["id"]} for row in payload["activities"]
     ]
-    commit = client.post(
+    assert client.post(
         "/api/v1/actividades/importar",
         headers=headers,
         json={"actividades": activities},
+    ).status_code == 422
+    commit = client.post(
+        "/api/v1/actividades/importar",
+        headers=headers,
+        json={"actividades": activities, "confirmar": True},
     )
     assert commit.status_code == 201, commit.text
     assert (

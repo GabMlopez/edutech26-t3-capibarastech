@@ -4,10 +4,7 @@ import { ProfessorLayout } from '@/layouts/ProfessorLayout';
 import { PlanningPage } from '@/pages/profesor/PlanningPage';
 import { PlanningAgendaPage } from '@/pages/profesor/PlanningAgendaPage';
 import { AcademicManagementPage } from '@/pages/profesor/AcademicManagementPage';
-import { ActivitiesPage } from '@/pages/profesor/ActivitiesPage';
 import { EvidencePage } from '@/pages/profesor/EvidencePage';
-import { InclusionPage } from '@/pages/profesor/InclusionPage';
-import { ReplanningPage } from '@/pages/profesor/ReplanningPage';
 import { AIAssistantPage } from '@/pages/profesor/AIAssistantPage';
 import { NotificationsPage } from '@/pages/profesor/NotificationsPage';
 import { SessionProvider } from '@/auth/session';
@@ -30,39 +27,39 @@ export const AppRoutes: React.FC = () => {
         <Route path="/supervisor" element={<Navigate to="/supervisor/dashboard" replace/>}/>
       </Route>
       <Route element={<Protected role="profesor"/>}>
+        {/* Professor Area — detailed weekly view is the default landing */}
+        <Route path="/profesor" element={<ProfessorLayout />}>
+          <Route index element={<Navigate to="agenda" replace />} />
 
-      {/* Professor Area */}
-      <Route path="/profesor" element={<ProfessorLayout />}>
-        <Route index element={<Navigate to="planificaciones" replace />} />
-        
-        {/* 1. Planificaciones */}
-        <Route path="planificaciones" element={<PlanningPage />} />
-        <Route path="planificaciones/agenda" element={<PlanningAgendaPage />} />
+          {/* 1. Detailed weekly agenda (default) */}
+          <Route path="planificaciones/agenda" element={<PlanningAgendaPage />} />
 
-        {/* 2. Actividades */}
-        <Route path="actividades" element={<ActivitiesPage />} />
+          {/* 2. Monthly planning (secondary view) */}
+          <Route path="planificaciones" element={<PlanningPage />} />
 
-        {/* 3. Gestión académica (Asignaturas + Cursos y paralelos unificados) */}
-        <Route path="gestion-academica" element={<AcademicManagementPage />} />
+          {/* 3. Syllabus evidence tracking */}
+          <Route path="evidencias" element={<EvidencePage />} />
 
-        {/* 4. Ajustes de inclusión */}
-        <Route path="inclusion" element={<InclusionPage />} />
+          {/* 4. Academic management (subjects + courses/parallels unified) */}
+          <Route path="gestion-academica" element={<AcademicManagementPage />} />
 
-        {/* 5. Replanificar */}
-        <Route path="replanificar" element={<ReplanningPage />} />
+          {/* 5. AI assistant (weekly generation + replan proposals) */}
+          <Route path="asistente" element={<AIAssistantPage />} />
 
-        {/* Additional features preserved */}
-        <Route path="asistente" element={<AIAssistantPage />} />
-        <Route path="notificaciones" element={<NotificationsPage />} />
-        <Route path="evidencias" element={<EvidencePage />} />
+          {/* 6. Notifications (backend alerts / holidays) */}
+          <Route path="notificaciones" element={<NotificationsPage />} />
 
-        {/* Compatibility Redirects */}
-        <Route path="asignaturas" element={<Navigate to="/profesor/gestion-academica?tab=asignaturas" replace />} />
-        <Route path="cursos" element={<Navigate to="/profesor/gestion-academica?tab=cursos" replace />} />
-        <Route path="agenda" element={<Navigate to="/profesor/planificaciones/agenda" replace />} />
-        <Route path="calendario" element={<Navigate to="/profesor/planificaciones" replace />} />
-      </Route>
+          {/* Compatibility redirects: removed standalone pages now live in the detailed view / feature flows */}
+          <Route path="actividades" element={<Navigate to="/profesor/planificaciones/agenda" replace />} />
+          <Route path="inclusion" element={<Navigate to="/profesor/planificaciones" replace />} />
+          <Route path="replanificar" element={<Navigate to="/profesor/planificaciones" replace />} />
 
+          {/* Legacy aliases */}
+          <Route path="asignaturas" element={<Navigate to="/profesor/gestion-academica?tab=asignaturas" replace />} />
+          <Route path="cursos" element={<Navigate to="/profesor/gestion-academica?tab=cursos" replace />} />
+          <Route path="agenda" element={<Navigate to="/profesor/planificaciones/agenda" replace />} />
+          <Route path="calendario" element={<Navigate to="/profesor/planificaciones" replace />} />
+        </Route>
       </Route>
 
       {/* Fallback */}

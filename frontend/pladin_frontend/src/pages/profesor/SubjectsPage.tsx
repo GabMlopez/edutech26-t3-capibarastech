@@ -95,13 +95,13 @@ export const SubjectsPage: React.FC = () => {
             <div className="mt-6 flex items-center justify-between border-t border-[#e5e9e2] pt-4 text-xs">
               <Link
                 to="/profesor/planificaciones"
-                className="font-semibold text-[#176b5d] hover:underline"
+                className="font-semibold text-[#176b5d] hover:bg-[#e2ede4]"
               >
                 Ver planificación →
               </Link>
               <Link
-                to="/profesor/actividades"
-                className="text-[#65766c] hover:text-[#1d2c25] hover:underline"
+                to="/profesor/planificaciones/agenda"
+                className="text-[#65766c] hover:text-[#1d2c25] hover:bg-[#e2ede4]"
               >
                 Actividades
               </Link>

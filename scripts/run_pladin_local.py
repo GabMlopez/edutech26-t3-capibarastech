@@ -17,8 +17,8 @@ import sys
 import tempfile
 import time
 from datetime import datetime, timedelta
-from pathlib import Path
 from http.client import RemoteDisconnected
+from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
@@ -34,6 +34,41 @@ NPM = shutil.which("npm.cmd" if WINDOWS else "npm") or "npm"
 # Windows and macOS. Linux uses host networking and loopback.
 HOST_ALIAS = "127.0.0.1" if sys.platform.startswith("linux") else "host.docker.internal"
 N8N_HOST = "http://127.0.0.1:5678"
+OLLAMA_CONTAINER = "pladin-ollama"
+OLLAMA_MODEL = "qwen2.5:3b"
+
+
+def ensure_ollama():
+    """Start the existing model container before exposing AI-backed webhooks."""
+    result = sp.run(
+        [DOCKER, "inspect", "--format", "{{.State.Running}}", OLLAMA_CONTAINER],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode:
+        raise RuntimeError(
+            f"Falta el contenedor {OLLAMA_CONTAINER}; configúralo antes de iniciar Pladin."
+        )
+    if result.stdout.strip() != "true":
+        sp.run([DOCKER, "start", OLLAMA_CONTAINER], check=True, stdout=sp.DEVNULL)
+    for _ in range(75):
+        try:
+            with urlopen("http://127.0.0.1:11434/api/tags", timeout=2) as response:
+                if response.status == 200:
+                    models = json.loads(response.read()).get("models", [])
+                    if any(item.get("name") == OLLAMA_MODEL for item in models):
+                        return
+                    raise RuntimeError(
+                        f"Falta el modelo {OLLAMA_MODEL}; ejecuta "
+                        f"docker exec {OLLAMA_CONTAINER} ollama pull {OLLAMA_MODEL}."
+                    )
+        except (URLError, TimeoutError, ConnectionError):
+            time.sleep(0.4)
+    raise RuntimeError(
+        f"Ollama no responde en 127.0.0.1:11434; revisa docker logs {OLLAMA_CONTAINER}."
+    )
+
 
 
 def python_bin() -> str:
@@ -118,11 +153,31 @@ def seed(api, key):
                 "aula": "Aula de práctica",
             }
         )
-    request(base + "/actividades/importar", key, {"actividades": batch})
+    request(base + "/actividades/importar", key, {"actividades": batch, "confirmar": True})
     print(
         f"Parcial sintético guardado en SQLite: {partial['id']}; fecha para replanificar: {affected}",
         flush=True,
     )
+
+
+def local_webhooks(n8n_host):
+    return {
+        "replanificar": f"{n8n_host}/webhook/pladin-replanificar",
+        "vista-previa-documentos": f"{n8n_host}/webhook/pladin-vista-previa",
+        "chatbot": f"{n8n_host}/webhook/pladin-chatbot",
+        "reporte": f"{n8n_host}/webhook/pladin-reporte",
+        "generar-semana": f"{n8n_host}/webhook/pladin-generar-semana",
+    }
+
+
+def local_flow_ids():
+    return {
+        "replanificar": "pladinLocalReplan01",
+        "chatbot": "pladinLocalChat01",
+        "reporte": "pladinLocalReport01",
+        "vista-previa-documentos": "pladinLocalImport01",
+        "generar-semana": "pladinLocalWeekly01",
+    }
 
 
 def load_flows(backend_url, ollama_url, flow_ids):
@@ -198,13 +253,16 @@ def main():
         raise SystemExit(
             "Docker no está en ejecución. Inicia Docker Desktop o el daemon de Docker."
         )
+    ensure_ollama()
 
     db = args.db.expanduser().resolve()
     api, web = "http://127.0.0.1:8000", "http://127.0.0.1:5173"
-    replan_hook = f"{N8N_HOST}/webhook/pladin-replanificar"
-    import_hook = f"{N8N_HOST}/webhook/pladin-vista-previa"
-    chat_hook = f"{N8N_HOST}/webhook/pladin-chatbot"
-    report_hook = f"{N8N_HOST}/webhook/pladin-reporte"
+    hooks = local_webhooks(N8N_HOST)
+    replan_hook = hooks["replanificar"]
+    import_hook = hooks["vista-previa-documentos"]
+    chat_hook = hooks["chatbot"]
+    report_hook = hooks["reporte"]
+    weekly_hook = hooks["generar-semana"]
     db.parent.mkdir(parents=True, exist_ok=True)
     key, hook_key = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     name = "pladin-local-" + secrets.token_hex(4)
@@ -237,12 +295,7 @@ def main():
                 temp.chmod(0o755)
             except OSError:
                 pass
-            flow_ids = {
-                "replanificar": "pladinLocalReplan01",
-                "chatbot": "pladinLocalChat01",
-                "reporte": "pladinLocalReport01",
-                "vista-previa-documentos": "pladinLocalImport01",
-            }
+            flow_ids = local_flow_ids()
             flows = load_flows(
                 f"http://{HOST_ALIAS}:8000",
                 f"http://{HOST_ALIAS}:11434",
@@ -336,6 +389,7 @@ def main():
         wait(import_hook, protected=True)
         wait(chat_hook, protected=True)
         wait(report_hook, protected=True)
+        wait(weekly_hook, protected=True)
         if args.seed:
             seed(api, key)
         if not (FRONT / "node_modules").exists():
@@ -352,6 +406,7 @@ def main():
                     "PLADIN_N8N_IMPORT_KEY": hook_key,
                     "PLADIN_N8N_CHAT_URL": chat_hook,
                     "PLADIN_N8N_REPORT_URL": report_hook,
+                    "PLADIN_N8N_GENERAR_URL": weekly_hook,
                     "PLADIN_N8N_WORKFLOW_KEY": hook_key,
                 },
             )

@@ -1,32 +1,33 @@
-import { Guide } from '@/components/ai/Guide';
-import { apiError } from '@/services/api/client';
-import React, { useState, useEffect, useMemo } from 'react';
-import { useOutletContext } from 'react-router-dom';
+import React, { useMemo, useState } from 'react';
 import { Icon } from '@/components/common/Icon';
 import { Badge } from '@/components/common/Badge';
-import { ActivityDetailModal } from '@/components/activities/ActivityDetailModal';
-import { ActivityFormModal } from '@/components/activities/ActivityFormModal';
-import { Activity, ActivityType, ActivityStatus } from '@/types/activity';
-import { activitiesService } from '@/services/api/activities.service';
-import { LayoutContextType } from '@/layouts/ProfessorLayout';
+import { Activity, ActivityStatus, ActivityType } from '@/types/activity';
 
-export const ActivitiesPage: React.FC = () => {
-  const { setNotice, openNewActivityModal, openDelayModal, refreshActivitiesKey } =
-    useOutletContext<LayoutContextType>();
+interface ActivityTableProps {
+  activities: Activity[];
+  onView: (activity: Activity) => void;
+  onEdit: (activity: Activity) => void;
+  onDelete: (id: string) => void;
+  onStatusChange: (id: string, status: ActivityStatus) => void;
+  onJustifyDelay?: (activity: Activity) => void;
+  onRegisterEvidence?: (activity: Activity) => void;
+}
 
-  const [activities, setActivities] = useState<Activity[]>([]);
+/** Tabla de actividades reutilizada en la vista detallada (parte inferior). */
+export const ActivityTable: React.FC<ActivityTableProps> = ({
+  activities,
+  onView,
+  onEdit,
+  onDelete,
+  onStatusChange,
+  onJustifyDelay,
+  onRegisterEvidence,
+}) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSubject, setSelectedSubject] = useState('Todas');
   const [selectedCourse, setSelectedCourse] = useState('Todos');
   const [selectedType, setSelectedType] = useState<ActivityType | 'Todas'>('Todas');
   const [selectedStatus, setSelectedStatus] = useState<ActivityStatus | 'Todas'>('Todas');
-
-  const [viewDetailActivity, setViewDetailActivity] = useState<Activity | null>(null);
-  const [editingActivity, setEditingActivity] = useState<Activity | null>(null);
-
-  useEffect(() => {
-    activitiesService.getAll().then(setActivities).catch(e => setNotice(apiError(e), 'warning'));
-  }, [refreshActivitiesKey, setNotice]);
 
   const filteredActivities = useMemo(() => {
     return activities.filter(a => {
@@ -35,15 +36,15 @@ export const ActivitiesPage: React.FC = () => {
         selectedCourse !== 'Todos' &&
         `${a.courseName} · ${a.parallel}` !== selectedCourse &&
         a.courseName !== selectedCourse
-      ) {
+      )
         return false;
-      }
       if (selectedType !== 'Todas' && a.type !== selectedType) return false;
       if (selectedStatus !== 'Todas' && a.status !== selectedStatus) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         return (
           a.title.toLowerCase().includes(q) ||
+          a.tema?.toLowerCase().includes(q) ||
           a.topicName?.toLowerCase().includes(q) ||
           a.classroom.toLowerCase().includes(q) ||
           a.description?.toLowerCase().includes(q)
@@ -53,61 +54,11 @@ export const ActivitiesPage: React.FC = () => {
     });
   }, [activities, selectedSubject, selectedCourse, selectedType, selectedStatus, searchQuery]);
 
-  const handleStatusChange = async (id: string, newStatus: ActivityStatus) => {
-    const updated = await activitiesService.updateStatus(id, newStatus).catch(e => {setNotice(apiError(e), 'warning'); return null;});
-    if (!updated) return;
-    setActivities(prev => prev.map(a => (a.id === id ? updated : a)));
-    if (viewDetailActivity && viewDetailActivity.id === id) {
-      setViewDetailActivity(updated);
-    }
-    setNotice(`Estado de la actividad actualizado a "${newStatus}".`);
-  };
-
-  const handleDelete = async (id: string) => {
-    if (!await activitiesService.delete(id).catch(e => {setNotice(apiError(e), 'warning'); return false;})) return;
-    setActivities(prev => prev.filter(a => a.id !== id));
-    setNotice('Actividad eliminada.');
-  };
-
-  const handleSaveEdit = async (data: Omit<Activity, 'id'>) => {
-    if (!editingActivity) return;
-    const updated = await activitiesService.update(editingActivity.id, data);
-    setActivities(prev => prev.map(a => (a.id === editingActivity.id ? updated : a)));
-    setEditingActivity(null);
-    setNotice('Actividad actualizada correctamente.');
-  };
-
   return (
-    <div>
-      {/* Header */}
-      <div className="flex flex-col justify-between gap-5 border-b border-[#dce2da] pb-6 lg:flex-row lg:items-end">
-        <div>
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-[.15em] text-[#718078]">
-            Planificación y seguimiento
-          </p>
-          <h1 className="text-[27px] font-semibold tracking-[-1px] text-[#1d2c25] md:text-[32px]">
-            Gestión de actividades
-          </h1>
-          <p className="mt-2 text-[13px] text-[#77837c]">
-            Consulta, programa, edita o cancela clases, deberes, lecciones y exámenes.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <button
-            onClick={() => openNewActivityModal()}
-            className="inline-flex items-center gap-2 rounded-md bg-[#176b5d] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#12594d]"
-          >
-            <Icon name="plus" size={15} /> Añadir actividad
-          </button>
-        </div>
-      </div>
-
-      <Guide activities={activities}/>
+    <>
       {/* Filter Bar */}
       <div className="mt-6 border border-[#dce2da] bg-[#fbfcf9] p-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-5">
-          {/* Search box */}
           <div className="relative sm:col-span-2 md:col-span-1">
             <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-[#89948e]">
               <Icon name="search" size={14} />
@@ -121,32 +72,32 @@ export const ActivitiesPage: React.FC = () => {
             />
           </div>
 
-          {/* Subject Filter */}
           <select
             value={selectedSubject}
             onChange={e => setSelectedSubject(e.target.value)}
             className="border border-[#d7ded6] bg-white px-3 py-2 text-xs text-[#293831] outline-none focus:border-[#176b5d]"
           >
             <option value="Todas">Todas las materias</option>
-            <option value="Física">Física</option>
-            <option value="Matemáticas">Matemáticas</option>
-            <option value="Informática">Informática</option>
+            {[...new Set(activities.map(a => a.subjectName))].map(name => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
           </select>
 
-          {/* Course Filter */}
           <select
             value={selectedCourse}
             onChange={e => setSelectedCourse(e.target.value)}
             className="border border-[#d7ded6] bg-white px-3 py-2 text-xs text-[#293831] outline-none focus:border-[#176b5d]"
           >
             <option value="Todos">Todos los cursos</option>
-            <option value="2.º BGU · A">2.º BGU · A</option>
-            <option value="2.º BGU · B">2.º BGU · B</option>
-            <option value="1.º BGU · A">1.º BGU · A</option>
-            <option value="3.º BGU · A">3.º BGU · A</option>
+            {[...new Set(activities.map(a => a.courseName))].map(name => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
           </select>
 
-          {/* Type Filter */}
           <select
             value={selectedType}
             onChange={e => setSelectedType(e.target.value as ActivityType | 'Todas')}
@@ -161,7 +112,6 @@ export const ActivitiesPage: React.FC = () => {
             <option value="Tutoría">Tutoría</option>
           </select>
 
-          {/* Status Filter */}
           <select
             value={selectedStatus}
             onChange={e => setSelectedStatus(e.target.value as ActivityStatus | 'Todas')}
@@ -177,12 +127,10 @@ export const ActivitiesPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Results Counter */}
       <div className="mt-4 flex items-center justify-between text-xs text-[#718078]">
         <span>Mostrando {filteredActivities.length} actividades encontradas</span>
       </div>
 
-      {/* Table / List */}
       <div className="mt-3 overflow-x-auto border border-[#dce2da] bg-[#fbfcf9]">
         <table className="w-full text-left text-xs">
           <thead className="border-b border-[#dce2da] bg-[#f0f3ee] text-[10px] font-semibold uppercase text-[#697970]">
@@ -199,18 +147,14 @@ export const ActivitiesPage: React.FC = () => {
           <tbody className="divide-y divide-[#e5e9e2]">
             {filteredActivities.length ? (
               filteredActivities.map(act => (
-                <tr
-                  key={act.id}
-                  className="transition-colors hover:bg-[#f6f8f4]"
-                >
+                <tr key={act.id} className="transition-colors hover:bg-[#f6f8f4]">
                   <td className="p-3 whitespace-nowrap">
                     <Badge type={act.type}>{act.type}</Badge>
                   </td>
                   <td className="p-3 max-w-xs">
                     <p className="font-semibold text-[#1d2c25]">{act.title}</p>
-                    {act.topicName && (
-                      <p className="text-[10px] text-[#718078]">{act.topicName}</p>
-                    )}
+                    {act.tema && <p className="text-[10px] text-[#718078]">{act.tema}</p>}
+                    {act.topicName && <p className="text-[10px] text-[#718078]">{act.topicName}</p>}
                   </td>
                   <td className="p-3 whitespace-nowrap">
                     <p className="font-medium text-[#293831]">{act.subjectName}</p>
@@ -231,17 +175,42 @@ export const ActivitiesPage: React.FC = () => {
                   <td className="p-3 text-right whitespace-nowrap">
                     <div className="flex items-center justify-end gap-2">
                       <button
-                        onClick={() => setViewDetailActivity(act)}
+                        onClick={() => onView(act)}
                         className="rounded border border-[#cbd4cc] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#293831] hover:bg-[#edf2ec]"
                       >
                         Detalle
                       </button>
                       <button
-                        onClick={() => setEditingActivity(act)}
+                        onClick={() => onEdit(act)}
                         className="rounded border border-[#cbd4cc] bg-white p-1 text-[#54645c] hover:bg-[#edf2ec]"
                         aria-label="Editar actividad"
                       >
                         <Icon name="edit" size={13} />
+                      </button>
+                      {onRegisterEvidence && (
+                        <button
+                          onClick={() => onRegisterEvidence(act)}
+                          className="text-[#176b5d] rounded border border-[#cbd4cc] bg-[#edf3ee] px-3 py-1.5 text-[#176b5d]"
+                        >
+                          Evidencia
+                        </button>
+                      )}
+                      {onJustifyDelay && (
+                        <button
+                          onClick={() => onJustifyDelay(act)}
+                          className="text-[#a16d37] rounded border border-[#cbd4cc] bg-[#edf3ee] px-3 py-1.5 text-[#176b5d]"
+                        >
+                          Atraso
+                        </button>
+                      )}
+                      <button
+                        onClick={() => {
+                          if (window.confirm('¿Eliminar esta actividad de manera permanente?'))
+                            onDelete(act.id);
+                        }}
+                        className="text-red-700 rounded border border-[#cbd4cc] bg-[#edf3ee] px-3 py-1.5 text-[#176b5d]"
+                      >
+                        Eliminar
                       </button>
                     </div>
                   </td>
@@ -257,27 +226,8 @@ export const ActivitiesPage: React.FC = () => {
           </tbody>
         </table>
       </div>
-
-      {/* Modals */}
-      <ActivityDetailModal
-        isOpen={!!viewDetailActivity}
-        onClose={() => setViewDetailActivity(null)}
-        activity={viewDetailActivity}
-        onEdit={act => {
-          setViewDetailActivity(null);
-          setEditingActivity(act);
-        }}
-        onDelete={handleDelete}
-        onStatusChange={handleStatusChange}
-        onJustifyDelay={act => openDelayModal(act)}
-      />
-
-      <ActivityFormModal
-        isOpen={!!editingActivity}
-        onClose={() => setEditingActivity(null)}
-        initialData={editingActivity}
-        onSave={handleSaveEdit}
-      />
-    </div>
+    </>
   );
 };
+
+export default ActivityTable;

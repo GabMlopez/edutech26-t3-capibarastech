@@ -16,15 +16,20 @@ interface NavItem {
   to: string;
   label: string;
   icon: IconName;
-  matchPrefix?: boolean;
+  match?: 'exact' | 'prefix';
 }
 
 const navItems: NavItem[] = [
-  { to: '/profesor/planificaciones', label: 'Planificaciones', icon: 'calendar', matchPrefix: true },
-  { to: '/profesor/actividades', label: 'Actividades', icon: 'layers' },
-  { to: '/profesor/gestion-academica', label: 'Gestión académica', icon: 'book', matchPrefix: true },
-  { to: '/profesor/inclusion', label: 'Ajustes de inclusión', icon: 'inclusion' },
-  { to: '/profesor/replanificar', label: 'Replanificar', icon: 'refresh' },
+  {
+    to: '/profesor/planificaciones/agenda',
+    label: 'Agenda semanal',
+    icon: 'calendar',
+    match: 'exact',
+  },
+  { to: '/profesor/planificaciones', label: 'Planificaciones', icon: 'layers', match: 'prefix' },
+  { to: '/profesor/gestion-academica', label: 'Gestión académica', icon: 'book', match: 'prefix' },
+  { to: '/profesor/asistente', label: 'Asistente y replanificación', icon: 'sparkles' },
+  { to: '/profesor/evidencias', label: 'Evidencias de seguimiento', icon: 'evidence' },
 ];
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -34,13 +39,26 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const location = useLocation();
   const { user } = useSession();
-  const profile = { name: user?.name ?? '', initials: user?.name.split(/\s+/).slice(0, 2).map(n => n[0]).join('') ?? '', roleLabel: user ? roleLabels[user.role] : '' };
+  const profile = {
+    name: user?.name ?? '',
+    initials:
+      user?.name
+        .split(/\s+/)
+        .slice(0, 2)
+        .map(n => n[0])
+        .join('') ?? '',
+    roleLabel: user ? roleLabels[user.role] : '',
+  };
 
   // Desktop Content
   const desktopContent = (
-    <div className={`flex h-full flex-col py-6 transition-all duration-200 ${isCollapsed ? 'px-2' : 'px-5'}`}>
+    <div
+      className={`flex h-full flex-col py-6 transition-all duration-200 ${isCollapsed ? 'px-2' : 'px-5'}`}
+    >
       {/* Brand Header */}
-      <div className={`mb-8 flex items-center ${isCollapsed ? 'justify-center' : 'justify-between'}`}>
+      <div
+        className={`mb-8 flex items-center ${isCollapsed ? 'justify-center' : 'justify-between'}`}
+      >
         <div className="flex items-center gap-3 px-1">
           <img
             src={pladinLogo}
@@ -72,8 +90,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Navigation */}
       <nav className="flex-1 space-y-1 overflow-y-auto text-[13px]">
         {navItems.map(item => {
-          const isActive = item.matchPrefix
-            ? location.pathname.startsWith(item.to)
+          const isActive = item.match
+            ? item.match === 'exact'
+              ? location.pathname === item.to
+              : location.pathname.startsWith(item.to)
             : location.pathname === item.to;
 
           return (
@@ -81,15 +101,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
               key={item.to}
               to={item.to}
               title={isCollapsed ? item.label : undefined}
-              className={`group relative flex items-center rounded-md transition-colors ${isCollapsed
-                ? 'h-10 w-10 mx-auto justify-center'
-                : 'justify-between border-l-[3px] px-3 py-2.5 text-left'
-                } ${isActive
+              className={`group relative flex items-center rounded-md transition-colors ${
+                isCollapsed
+                  ? 'h-10 w-10 mx-auto justify-center'
+                  : 'justify-between border-l-[3px] px-3 py-2.5 text-left'
+              } ${
+                isActive
                   ? isCollapsed
                     ? 'bg-[#edf3ee] text-[#176b5d] font-semibold ring-1 ring-[#176b5d]/30'
                     : 'border-[#176b5d] bg-[#edf3ee] font-semibold text-[#176b5d]'
                   : 'border-transparent text-[#68756f] hover:bg-[#f0f3ef] hover:text-[#202b28]'
-                }`}
+              }`}
             >
               <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3'}`}>
                 <span className="shrink-0 text-current">
@@ -120,12 +142,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
           {!isCollapsed && (
             <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-semibold text-[#202b28]">
-                {profile.name}
-              </p>
-              <p className="truncate text-[10px] text-[#89948e]">
-                {profile.roleLabel}
-              </p>
+              <p className="truncate text-xs font-semibold text-[#202b28]">{profile.name}</p>
+              <p className="truncate text-[10px] text-[#89948e]">{profile.roleLabel}</p>
             </div>
           )}
         </div>
@@ -164,8 +182,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </p>
       <nav className="flex-1 space-y-1 overflow-y-auto text-[13px]">
         {navItems.map(item => {
-          const isActive = item.matchPrefix
-            ? location.pathname.startsWith(item.to)
+          const isActive = item.match
+            ? item.match === 'exact'
+              ? location.pathname === item.to
+              : location.pathname.startsWith(item.to)
             : location.pathname === item.to;
 
           return (
@@ -173,10 +193,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
               key={item.to}
               to={item.to}
               onClick={onCloseMobile}
-              className={`flex items-center justify-between rounded-md border-l-[3px] px-3 py-2.5 text-left transition-colors ${isActive
-                ? 'border-[#176b5d] bg-[#edf3ee] font-semibold text-[#176b5d]'
-                : 'border-transparent text-[#68756f] hover:bg-[#f0f3ef] hover:text-[#202b28]'
-                }`}
+              className={`flex items-center justify-between rounded-md border-l-[3px] px-3 py-2.5 text-left transition-colors ${
+                isActive
+                  ? 'border-[#176b5d] bg-[#edf3ee] font-semibold text-[#176b5d]'
+                  : 'border-transparent text-[#68756f] hover:bg-[#f0f3ef] hover:text-[#202b28]'
+              }`}
             >
               <div className="flex items-center gap-3">
                 <span className="shrink-0 text-current">
@@ -195,12 +216,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {profile.initials}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-semibold text-[#202b28]">
-              {profile.name}
-            </p>
-            <p className="truncate text-[10px] text-[#89948e]">
-              {profile.roleLabel}
-            </p>
+            <p className="truncate text-xs font-semibold text-[#202b28]">{profile.name}</p>
+            <p className="truncate text-[10px] text-[#89948e]">{profile.roleLabel}</p>
           </div>
         </div>
       </div>
@@ -211,8 +228,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <>
       {/* Desktop sidebar with dynamic collapsed width */}
       <aside
-        className={`hidden shrink-0 border-r border-[#e1e5df] bg-[#fbfcf9] transition-all duration-200 md:flex ${isCollapsed ? 'w-[68px]' : 'w-[230px]'
-          }`}
+        className={`hidden shrink-0 border-r border-[#e1e5df] bg-[#fbfcf9] transition-all duration-200 md:flex ${
+          isCollapsed ? 'w-[68px]' : 'w-[230px]'
+        }`}
       >
         {desktopContent}
       </aside>
@@ -220,10 +238,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Mobile drawer overlay */}
       {isOpenMobile && (
         <div className="fixed inset-0 z-50 flex md:hidden">
-          <div
-            className="fixed inset-0 bg-[#17231e]/50 backdrop-blur-xs"
-            onClick={onCloseMobile}
-          />
+          <div className="fixed inset-0 bg-[#17231e]/50 backdrop-blur-xs" onClick={onCloseMobile} />
           <aside className="relative z-10 flex h-full w-[260px] flex-col border-r border-[#e1e5df] bg-[#fbfcf9] shadow-2xl">
             {mobileContent}
           </aside>

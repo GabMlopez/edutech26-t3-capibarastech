@@ -241,7 +241,8 @@ def test_importar_todo_o_nada(client, semana):
     r = client.post(
         "/api/v1/actividades/importar",
         json={
-            "actividades": [actividad(sid, titulo="Uno"), actividad(sid, titulo="Dos")]
+            "actividades": [actividad(sid, titulo="Uno"), actividad(sid, titulo="Dos")],
+            "confirmar": True,
         },
     )
     assert r.status_code == 201
@@ -257,7 +258,8 @@ def test_importar_todo_o_nada(client, semana):
                 actividad(
                     sid, titulo="Malo", hora_inicio="10:00:00", hora_fin="09:00:00"
                 ),
-            ]
+            ],
+            "confirmar": True,
         },
     )
     assert r.status_code == 422
@@ -265,7 +267,7 @@ def test_importar_todo_o_nada(client, semana):
 
     # semana inexistente también revierte
     r = client.post(
-        "/api/v1/actividades/importar", json={"actividades": [actividad(999)]}
+        "/api/v1/actividades/importar", json={"actividades": [actividad(999)], "confirmar": True}
     )
     assert r.status_code == 404
     assert client.get("/api/v1/actividades").json()["total"] == 2

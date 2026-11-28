@@ -9,9 +9,12 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.security import APIKeyHeader
 from starlette.datastructures import UploadFile
 
+from .academic import router as academic_router
 from .automation import init_automation
 from .automation import router as automation_router
 from .documents import DocumentError, parse_document
+from .institution import identity, init_institution
+from .institution import router as institution_router
 from .planning import init_db, router
 
 MAX_FILE = 5 * 1024**2
@@ -32,6 +35,7 @@ def create_app(
         )
         await run_in_threadpool(init_db, app.state.db_path)
         await run_in_threadpool(init_automation, app.state.db_path)
+        await run_in_threadpool(init_institution, app.state.db_path)
         yield
 
     app = FastAPI(
@@ -47,6 +51,34 @@ def create_app(
         if key is None or not compare_digest(key.encode(), request.app.state.api_key):
             raise HTTPException(status_code=401, detail="Clave de servicio inválida")
 
+    @app.middleware("http")
+    async def browser_identity(request: Request, call_next):
+        from fastapi.responses import JSONResponse
+
+        request.state.user = None
+        path = request.url.path
+        if (
+            request.headers.get("X-Pladin-Browser") == "1"
+            or request.headers.get("Authorization")
+        ) and path != "/api/v1/institucion/login":
+            try:
+                request.state.user = identity(request)
+                if request.state.user["provisional"] and path != "/api/v1/institucion":
+                    raise HTTPException(
+                        403, "Cambia primero tu contraseña provisional."
+                    )
+                if (
+                    "/automatizacion/whatsapp" in path
+                    or path.endswith("/automatizacion/feriados")
+                    and request.method != "GET"
+                ):
+                    raise HTTPException(403, "Operación reservada al servicio interno.")
+            except HTTPException as exc:
+                return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
+        return await call_next(request)
+
+    app.include_router(academic_router, dependencies=[Depends(require_key)])
+    app.include_router(institution_router, dependencies=[Depends(require_key)])
     app.include_router(router, dependencies=[Depends(require_key)])
     app.include_router(automation_router, dependencies=[Depends(require_key)])
 
