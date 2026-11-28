@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import pladinLogo from '@/assets/icon_logo_plandi.jpg';
+import pladinTexto from '@/assets/plandi_texto.png';
 type Item = {
   id: number;
   day: number;
@@ -147,7 +149,7 @@ export const PladinPanelDelProfesor = () => {
   };
   return <div className="min-h-screen bg-[#f4f5f1] text-[#202b28] md:flex">
     <aside className="hidden w-[224px] shrink-0 flex-col border-r border-[#e1e5df] bg-[#fbfcf9] px-5 py-6 md:flex">
-      <div className="mb-12 flex items-center gap-3 px-1"><div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#176b5d] text-white"><Icon name="book" /></div><div><div className="text-[21px] font-bold tracking-[-1px]">pladin<span className="text-[#176b5d]">.</span></div><div className="text-[9px] uppercase tracking-[.2em] text-[#83918b]">Gestión académica</div></div></div>
+      <div className="mb-12 flex items-center gap-3 px-1"><img src={pladinLogo} alt="Logo de Pladin" className="h-9 w-9 shrink-0 rounded-lg object-contain" /><img src={pladinTexto} alt="Pladin · Gestión académica" className="h-auto w-[110px] max-w-full object-contain" /></div>
       <p className="mb-3 px-2 text-[10px] font-semibold uppercase tracking-[.16em] text-[#89948e]">Menú principal</p>
       <nav className="space-y-1 text-[13px]"><button className="flex w-full items-center gap-3 rounded-md border-l-[3px] border-[#176b5d] bg-[#edf3ee] px-3 py-3 text-left font-semibold text-[#176b5d]"><Icon name="calendar" />Agenda académica</button>{["Planificaciones", "Asignaturas", "Cursos y paralelos", "Registro de evidencias", "Informes"].map((x, i) => <button key={x} onClick={() => setNotice(x + " estará disponible en la siguiente vista del prototipo.")} className="flex w-full items-center gap-3 rounded-md border-l-[3px] border-transparent px-3 py-3 text-left text-[#68756f] hover:bg-[#f0f3ef]"><span className="w-[17px] text-center text-[15px]">{["▤", "▧", "♧", "▣", "⌁"][i]}</span>{x}</button>)}</nav>
       <div className="mt-auto border-t border-[#e6e9e3] pt-5"><div className="flex items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#dce9df] text-xs font-bold text-[#285f50]">JL</div><div><p className="text-xs font-semibold">Jorge López</p><p className="mt-0.5 text-[10px] text-[#89948e]">Docente · Física</p></div><button className="ml-auto text-[#89948e]" aria-label="Opciones">···</button></div></div>

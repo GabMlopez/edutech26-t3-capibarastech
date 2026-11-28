@@ -3,6 +3,8 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { Icon, IconName } from '@/components/common/Icon';
 import { useSession } from '@/auth/session';
 import { roleLabels } from '@/auth/demo';
+import pladinLogo from '@/assets/icon_logo_plandi.jpg';
+import pladinTexto from '@/assets/plandi_texto.png';
 
 interface SidebarProps {
   isOpenMobile: boolean;
@@ -31,8 +33,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isCollapsed = false,
 }) => {
   const location = useLocation();
-  const {user} = useSession();
-  const profile={name:user?.name??'',initials:user?.name.split(/\s+/).slice(0,2).map(n=>n[0]).join('')??'',roleLabel:user?roleLabels[user.role]:''};
+  const { user } = useSession();
+  const profile = { name: user?.name ?? '', initials: user?.name.split(/\s+/).slice(0, 2).map(n => n[0]).join('') ?? '', roleLabel: user ? roleLabels[user.role] : '' };
 
   // Desktop Content
   const desktopContent = (
@@ -40,20 +42,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Brand Header */}
       <div className={`mb-8 flex items-center ${isCollapsed ? 'justify-center' : 'justify-between'}`}>
         <div className="flex items-center gap-3 px-1">
-          <div
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#176b5d] text-white"
+          <img
+            src={pladinLogo}
+            alt="Logo de Pladin"
             title="Pladin · Gestión académica"
-          >
-            <Icon name="book" size={18} />
-          </div>
+            className="h-9 w-9 object-contain shrink-0 rounded-lg"
+          />
           {!isCollapsed && (
             <div className="overflow-hidden transition-opacity duration-200">
-              <div className="text-[21px] font-bold tracking-[-1px] text-[#1d2c25]">
-                pladin<span className="text-[#176b5d]">.</span>
-              </div>
-              <div className="text-[9px] uppercase tracking-[.2em] text-[#83918b]">
-                Gestión académica
-              </div>
+              <img
+                src={pladinTexto}
+                alt="Pladin · Gestión académica"
+                className="h-auto w-[110px] max-w-full object-contain"
+              />
             </div>
           )}
         </div>
@@ -80,17 +81,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
               key={item.to}
               to={item.to}
               title={isCollapsed ? item.label : undefined}
-              className={`group relative flex items-center rounded-md transition-colors ${
-                isCollapsed
-                  ? 'h-10 w-10 mx-auto justify-center'
-                  : 'justify-between border-l-[3px] px-3 py-2.5 text-left'
-              } ${
-                isActive
+              className={`group relative flex items-center rounded-md transition-colors ${isCollapsed
+                ? 'h-10 w-10 mx-auto justify-center'
+                : 'justify-between border-l-[3px] px-3 py-2.5 text-left'
+                } ${isActive
                   ? isCollapsed
                     ? 'bg-[#edf3ee] text-[#176b5d] font-semibold ring-1 ring-[#176b5d]/30'
                     : 'border-[#176b5d] bg-[#edf3ee] font-semibold text-[#176b5d]'
                   : 'border-transparent text-[#68756f] hover:bg-[#f0f3ef] hover:text-[#202b28]'
-              }`}
+                }`}
             >
               <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3'}`}>
                 <span className="shrink-0 text-current">
@@ -139,17 +138,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <div className="flex h-full flex-col px-5 py-6">
       <div className="mb-8 flex items-center justify-between">
         <div className="flex items-center gap-3 px-1">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#176b5d] text-white">
-            <Icon name="book" size={18} />
-          </div>
-          <div>
-            <div className="text-[21px] font-bold tracking-[-1px] text-[#1d2c25]">
-              pladin<span className="text-[#176b5d]">.</span>
-            </div>
-            <div className="text-[9px] uppercase tracking-[.2em] text-[#83918b]">
-              Gestión académica
-            </div>
-          </div>
+          <img
+            src={pladinLogo}
+            alt="Logo de Pladin"
+            title="Pladin · Gestión académica"
+            className="h-9 w-9 object-contain shrink-0 rounded-lg"
+          />
+          <img
+            src={pladinTexto}
+            alt="Pladin · Gestión académica"
+            className="h-auto w-[110px] max-w-full object-contain"
+          />
         </div>
         <button
           onClick={onCloseMobile}
@@ -174,11 +173,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
               key={item.to}
               to={item.to}
               onClick={onCloseMobile}
-              className={`flex items-center justify-between rounded-md border-l-[3px] px-3 py-2.5 text-left transition-colors ${
-                isActive
-                  ? 'border-[#176b5d] bg-[#edf3ee] font-semibold text-[#176b5d]'
-                  : 'border-transparent text-[#68756f] hover:bg-[#f0f3ef] hover:text-[#202b28]'
-              }`}
+              className={`flex items-center justify-between rounded-md border-l-[3px] px-3 py-2.5 text-left transition-colors ${isActive
+                ? 'border-[#176b5d] bg-[#edf3ee] font-semibold text-[#176b5d]'
+                : 'border-transparent text-[#68756f] hover:bg-[#f0f3ef] hover:text-[#202b28]'
+                }`}
             >
               <div className="flex items-center gap-3">
                 <span className="shrink-0 text-current">
@@ -213,9 +211,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <>
       {/* Desktop sidebar with dynamic collapsed width */}
       <aside
-        className={`hidden shrink-0 border-r border-[#e1e5df] bg-[#fbfcf9] transition-all duration-200 md:flex ${
-          isCollapsed ? 'w-[68px]' : 'w-[230px]'
-        }`}
+        className={`hidden shrink-0 border-r border-[#e1e5df] bg-[#fbfcf9] transition-all duration-200 md:flex ${isCollapsed ? 'w-[68px]' : 'w-[230px]'
+          }`}
       >
         {desktopContent}
       </aside>

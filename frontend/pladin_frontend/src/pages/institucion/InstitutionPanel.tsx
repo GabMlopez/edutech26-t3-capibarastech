@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import pladinTexto from '@/assets/plandi_texto.png';
 import { Link } from 'react-router-dom';
 import { useSession } from '@/auth/session';
 import { addCatalog, assign, deleteAccount, importCatalog, roleLabels, saveAccount, saveTemplate, scopedData, unassign, type Account } from '@/auth/demo';
@@ -19,7 +20,7 @@ export function InstitutionPanel(){
  async function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();const form=e.currentTarget,d=new FormData(form);setBusy(true);
  try{if(await action(()=>saveAccount({id:editing?.id,name:str(d,'name'),email:str(d,'email'),role,subjectId:str(d,'subject'),active:d.has('active'),password:str(d,'password'),phone:str(d,'phone'),whatsapp:d.has('whatsapp')}),'Cuenta guardada en este navegador.')){setEditing(null);setRole('profesor');form.reset();}}finally{setBusy(false);}}
  function edit(a:Account){if(a.role==='administrador')return;setEditing(a);setRole(a.role);}
- return <div className="min-h-screen bg-[#f4f5f1] text-[#202b28]"><header className="border-b bg-[#fbfcf9] px-5 py-4"><div className="mx-auto flex max-w-6xl flex-wrap items-center gap-4"><span className="text-xl font-bold text-[#176b5d]">pladin.</span><span className="grow text-sm">{user?.name} · {user&&roleLabels[user.role]}</span><Link to="/perfil" className="text-sm underline">Mi perfil</Link><button onClick={logout} className="text-sm underline">Cerrar sesión</button></div></header>
+ return <div className="min-h-screen bg-[#f4f5f1] text-[#202b28]"><header className="border-b bg-[#fbfcf9] px-5 py-4"><div className="mx-auto flex max-w-6xl flex-wrap items-center gap-4"><img src={pladinTexto} alt="Pladin · Gestión académica" className="h-auto w-[110px] max-w-full object-contain" /><span className="grow text-sm">{user?.name} · {user&&roleLabels[user.role]}</span><Link to="/perfil" className="text-sm underline">Mi perfil</Link><button onClick={logout} className="text-sm underline">Cerrar sesión</button></div></header>
  <main className="mx-auto max-w-6xl space-y-5 p-5"><div><h1 className="text-2xl font-semibold">{admin?'Administración institucional':`Supervisión · ${scope?.name??'Sin asignatura'}`}</h1><p className="mt-1 text-sm text-[#59665e]">Acceso simulado. No usar datos personales reales.</p></div>
  <details className={box}><summary className="font-semibold">Tutorial de {admin?'administración':'supervisión'}</summary><ol className="mt-3 list-decimal space-y-1 pl-5 text-sm">{(admin?['Crea las asignaturas y los cursos.','Crea las cuentas docentes o de supervisión y asigna una sola materia al supervisor.','Entrega la clave provisional de forma privada.']:['Revisa la asignatura asignada.','Selecciona el docente y el curso.','Verifica la lista de asignaciones de tu área.']).map(x=><li key={x}>{x}</li>)}</ol></details>
  {notice&&<p role="status" className="text-sm text-[#176b5d]">{notice}</p>}{error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
