@@ -1,19 +1,18 @@
 # Arquitectura
 
-> **STANDBY — pendiente de definición.**
-> Este documento reserva las secciones y los criterios de decisión. No se aprueba ningún stack, proveedor ni topología hasta completar el análisis.
+> **Prototipo backend local.** FastAPI y SQLite cubren planificación y vista previa de archivos. n8n reenvía el binario a la API. El stack de producción, el frontend y la autenticación de usuarios siguen pendientes.
 
 ## Decisiones pendientes
 
 | Tema | Estado | Criterios a evaluar |
 |---|---|---|
 | Stack de frontend | Pendiente | Soporte móvil (PWA o app), accesibilidad, curva de aprendizaje del equipo, velocidad de entrega. |
-| Stack de backend | Pendiente | API para web y móvil, autenticación por roles, facilidad de despliegue. |
-| Base de datos | Pendiente | Modelo relacional (ver `data/README.md`), integridad referencial, reportes agregados. |
+| Stack de backend | FastAPI para el prototipo | API para web y móvil, autenticación por roles, facilidad de despliegue. |
+| Base de datos | SQLite para el prototipo | Modelo relacional (ver `data/README.md`), integridad referencial, reportes agregados. |
 | Almacenamiento de evidencias | Pendiente | Local para desarrollo, objeto (S3 compatible) para producción; límites de tamaño y tipos permitidos. |
 | Proveedor de IA | Pendiente | Generación de planes, reorganización, voz a texto y análisis de plantillas; costo, privacidad y latencia. |
 | Notificaciones | Pendiente | Push web/móvil, correo; integración con n8n. |
-| Automatización n8n | Pendiente | Recordatorios, alertas de feriados, webhooks; se configura más adelante (ver `n8n/README.md`). |
+| Automatización n8n | Webhook de vista previa | Recordatorios, alertas de feriados y webhooks de IA pendientes (ver `n8n/README.md`). |
 | Despliegue | Pendiente | Hosting, dominios, respaldos, observabilidad. |
 
 ## Secciones reservadas
