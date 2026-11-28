@@ -30,7 +30,7 @@ exportes secretos de credenciales. Si ambos servicios se despliegan separados,
 usa una red privada y HTTPS cuando corresponda. Publica el webhook solo tras
 verificar los casos 200, 401, 413 y 422 con datos ficticios.
 
-## Pendiente
+## Otros flujos
 
-Recordatorios, alertas de atrasos/feriados, webhooks de IA y reparto de
-reportes no están implementados. Falta definir los canales y el despliegue.
+Ver [Automatizaciones](automatizaciones.md) para chatbot, feriados, vista previa
+de replanificación, resumen diario de alertas y reporte operativo.
