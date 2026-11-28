@@ -1,6 +1,16 @@
 # Frontend de Pladin
 
-## Revisión local
+## Revisión local integrada (Linux y Docker)
+
+Con las dependencias Python y npm instaladas según la sección siguiente, ejecuta
+`.venv/bin/python scripts/run_pladin_local.py --seed` desde la raíz. Arranca
+FastAPI, Vite y un n8n local configurado. El argumento `--seed` inserta ejemplos
+sintéticos a través de la API, y SQLite conserva los datos en `data/pladin.sqlite3`.
+Abre `http://127.0.0.1:5173/profesor/replanificar`, elige el parcial sintético y
+la fecha que indica su nombre. Genera la propuesta y confirma para guardar. No
+se envían notificaciones reales. Detén los servicios con Ctrl+C.
+
+## Revisión local sin n8n
 
 Desde la raíz, en una terminal (establece una clave local aleatoria):
 
@@ -30,8 +40,7 @@ usuario, permisos y un proxy autenticado que inyecte la clave de servicio.
    columnas documentadas en `backend/README.md`, revisa errores, selecciona
    el parcial y confirma.
 3. Para replanificar, configura el webhook según `n8n/automatizaciones.md`.
-   Selecciona el parcial y el día afectado. La pantalla solo muestra la
-   propuesta de n8n; no aplica cambios.
+   Selecciona el parcial y el día afectado. La pantalla muestra la propuesta de n8n y guarda los cambios en SQLite solo al confirmar.
 
 Catálogos, roles, evidencias, inclusión, asistente anterior y notificaciones de
 la interfaz siguen siendo pantallas de prototipo; no se presentan como

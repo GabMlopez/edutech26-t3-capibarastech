@@ -27,6 +27,12 @@ export interface PropuestaRespuesta {
 }
 
 export const replanningService = {
+  apply(parcial_id: number, proposal: PropuestaRespuesta) {
+    return api<{ aplicado: boolean; actualizadas: number }>('/api/v1/automatizacion/replanificar/aplicar', {
+      method: 'POST', body: JSON.stringify({parcial_id, fecha_no_laborable: proposal.fecha_original,
+        cambios: proposal.propuestas.map(p => ({actividad_id:p.id, fecha:p.fecha_propuesta, semana_id:p.semana_id}))}),
+    });
+  },
   getParciales(): Promise<Parcial[]> {
     return api<Parcial[]>('/api/v1/parciales');
   },

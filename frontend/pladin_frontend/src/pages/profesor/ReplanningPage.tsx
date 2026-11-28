@@ -64,12 +64,14 @@ export const ReplanningPage: React.FC = () => {
     setParcialId(value === '' ? '' : Number(value));
     setFechaNoLaborable('');
     setPropuesta(null);
+    setSaved('');
     setError(null);
   };
 
   const handleGenerate = async () => {
     if (!parcial || !fechaNoLaborable) return;
     setIsGenerating(true);
+    setSaved('');
     setError(null);
     setPropuesta(null);
     try {
@@ -81,6 +83,18 @@ export const ReplanningPage: React.FC = () => {
       setIsGenerating(false);
     }
   };
+
+  const [saving,setSaving] = useState(false);
+  const [saved,setSaved] = useState('');
+  async function apply() {
+    if (!parcial || !propuesta || saving || !window.confirm('¿Guardar estas nuevas fechas en el calendario?')) return;
+    setSaving(true); setError(null);
+    try {
+      const result=await replanningService.apply(parcial.id,propuesta);
+      setSaved(`${result.actualizadas} actividades reprogramadas y guardadas.`);
+      setPropuesta(null);
+    } catch (err) {setError(apiError(err));} finally {setSaving(false);}
+  }
 
   const canGenerate =
     !!parcial &&
@@ -197,6 +211,7 @@ export const ReplanningPage: React.FC = () => {
         )}
       </div>
 
+      {saved && <p role="status" className="mt-6 rounded border border-[#176b5d] p-4 text-[#176b5d]">{saved}</p>}
       {/* Error de la propuesta */}
       {error && (
         <div className="mt-6 border border-[#e4c9a8] bg-[#fbf5eb] p-4">
@@ -277,9 +292,13 @@ export const ReplanningPage: React.FC = () => {
           )}
 
           <p className="mt-5 border-t border-[#e5e9e2] pt-4 text-[11px] text-[#718078]">
-            Vista previa de solo lectura: la propuesta no se ha aplicado al cronograma y no se
-            modifica ningún dato desde esta pantalla.
+            La propuesta no cambia el calendario hasta que confirmes el guardado.
           </p>
+          {propuesta.decision === 'confirmacion_requerida' && propuesta.propuestas.length > 0 && (
+            <button type="button" disabled={saving} onClick={apply} className="mt-4 rounded bg-[#176b5d] px-4 py-2 text-sm text-white">
+              {saving ? 'Guardando…' : 'Guardar replanificación'}
+            </button>
+          )}
         </div>
       )}
     </div>

@@ -379,3 +379,73 @@ def solicitar_propuesta(body: Replan):
     except (TimeoutError, URLError, OSError, ValueError) as exc:
         raise HTTPException(502, "n8n no devolvió una respuesta válida") from exc
     return JSONResponse(data, status_code=code)
+
+
+class CambioReplanificacion(BaseModel):
+    actividad_id: int = Field(gt=0)
+    semana_id: int = Field(gt=0)
+    fecha: date
+
+
+class ConfirmarReplanificacion(Replan):
+    cambios: list[CambioReplanificacion] = Field(min_length=1, max_length=500)
+
+
+@router.post("/replanificar/aplicar")
+def aplicar_replanificacion(body: ConfirmarReplanificacion, request: Request):
+    origen = body.fecha_no_laborable.isoformat()
+    with closing(_db(request)) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        ids, destinos = set(), set()
+        for change in body.cambios:
+            day = change.fecha.isoformat()
+            target = conn.execute(
+                "SELECT * FROM semanas WHERE id=? AND parcial_id=?",
+                (change.semana_id, body.parcial_id),
+            ).fetchone()
+            activity = conn.execute(
+                "SELECT a.id FROM actividades a JOIN semanas s ON s.id=a.semana_id WHERE a.id=? AND a.fecha=? AND s.parcial_id=? AND a.estado IN (?,?)",
+                (
+                    change.actividad_id,
+                    origen,
+                    body.parcial_id,
+                    "planificada",
+                    "reprogramada",
+                ),
+            ).fetchone()
+            occupied = conn.execute(
+                "SELECT 1 FROM actividades a JOIN semanas s ON s.id=a.semana_id WHERE a.fecha=? AND s.parcial_id=? AND a.estado!=?",
+                (day, body.parcial_id, "cancelada"),
+            ).fetchone()
+            holiday = conn.execute(
+                "SELECT 1 FROM feriados WHERE fecha=?", (day,)
+            ).fetchone()
+            if (
+                not activity
+                or not target
+                or not target["fecha_inicio"] <= day <= target["fecha_fin"]
+                or day <= origen
+                or change.fecha.weekday() >= 5
+                or holiday
+                or change.fecha in body.feriados
+                or occupied
+                or change.actividad_id in ids
+                or day in destinos
+            ):
+                raise HTTPException(
+                    409,
+                    "El calendario cambió o el destino no está disponible. Genera otra propuesta.",
+                )
+            ids.add(change.actividad_id)
+            destinos.add(day)
+        for change in body.cambios:
+            conn.execute(
+                "UPDATE actividades SET semana_id=?, fecha=?, estado=? WHERE id=?",
+                (
+                    change.semana_id,
+                    change.fecha.isoformat(),
+                    "reprogramada",
+                    change.actividad_id,
+                ),
+            )
+    return {"aplicado": True, "actualizadas": len(ids)}
