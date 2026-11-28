@@ -1,0 +1,69 @@
+import React from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { Icon } from '@/components/common/Icon';
+import { mockCurrentUser } from '@/mocks/user';
+
+interface HeaderProps {
+  onToggleSidebar: () => void;
+  unreadCount: number;
+}
+
+const sectionTitles: Record<string, string> = {
+  '/profesor': 'Planificaciones',
+  '/profesor/planificaciones': 'Planificaciones',
+  '/profesor/planificaciones/agenda': 'Planificaciones · Agenda detallada',
+  '/profesor/actividades': 'Gestión de actividades',
+  '/profesor/gestion-academica': 'Gestión académica',
+  '/profesor/inclusion': 'Ajustes de inclusión educativa',
+  '/profesor/replanificar': 'Replanificación del cronograma',
+  '/profesor/asistente': 'Asistente de planificación IA',
+  '/profesor/notificaciones': 'Notificaciones académicas',
+};
+
+export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, unreadCount }) => {
+  const location = useLocation();
+  const currentTitle = sectionTitles[location.pathname] || 'Espacio docente';
+
+  return (
+    <header className="flex h-[58px] items-center justify-between border-b border-[#e1e5df] bg-[#fbfcf9] px-4 md:px-8">
+      <div className="flex items-center gap-3">
+        {/* Toggle sidebar button (functional on both mobile and desktop) */}
+        <button
+          onClick={onToggleSidebar}
+          className="flex h-8 w-8 items-center justify-center rounded p-1 text-[#576660] hover:bg-[#edf2ec] hover:text-[#176b5d] transition-colors"
+          aria-label="Contraer o expandir menú lateral"
+          title="Contraer / Expandir menú"
+        >
+          <Icon name="menu" size={19} />
+        </button>
+
+        {/* Breadcrumb */}
+        <div className="flex items-center gap-2 text-xs text-[#87928c]">
+          <span className="font-semibold text-[#26342e]">{currentTitle}</span>
+          <span className="hidden sm:inline">/</span>
+          <span className="hidden sm:inline">Periodo lectivo {mockCurrentUser.academicYear}</span>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-4 text-xs text-[#69766f]">
+        {/* Notification Bell (Permanent in header) */}
+        <Link
+          to="/profesor/notificaciones"
+          className="relative flex h-8 w-8 items-center justify-center rounded-full text-[#69766f] hover:bg-[#f0f4ef] hover:text-[#176b5d] transition-colors"
+          aria-label="Ver notificaciones académicas"
+          title="Notificaciones académicas"
+        >
+          <Icon name="bell" size={17} />
+          {unreadCount > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#176b5d] px-1 text-[9px] font-bold text-white">
+              {unreadCount}
+            </span>
+          )}
+        </Link>
+        <span className="hidden text-xs text-[#829087] sm:inline">
+          {mockCurrentUser.institutionName}
+        </span>
+      </div>
+    </header>
+  );
+};
