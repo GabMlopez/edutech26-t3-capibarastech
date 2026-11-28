@@ -7,11 +7,14 @@ El router se monta en ``/api/v1``; la dependencia de API key común la agrega
 
 import os
 import sqlite3
-from datetime import date, time, timedelta
+import uuid
+from datetime import UTC, date, datetime, time, timedelta
 from enum import Enum
+from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.responses import Response
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 router = APIRouter(prefix="/api/v1")
@@ -83,6 +86,11 @@ class ActividadBase(BaseModel):
     hora_fin: time | None = None
     aula: str = Field(default="", max_length=100)
     estado: EstadoActividad = EstadoActividad.planificada
+    tema: str = Field(default="", max_length=200)
+    ajuste_inclusion: bool = False
+    detalle_inclusion: str = Field(default="", max_length=2000)
+    justificacion_atraso: str = Field(default="", max_length=2000)
+    fecha_original: date | None = None
 
     @field_validator("titulo")
     @classmethod
@@ -114,6 +122,11 @@ class ActividadUpdate(BaseModel):
     hora_fin: time | None = None
     aula: str | None = Field(default=None, max_length=100)
     estado: EstadoActividad | None = None
+    tema: str | None = Field(default=None, max_length=200)
+    ajuste_inclusion: bool | None = None
+    detalle_inclusion: str | None = Field(default=None, max_length=2000)
+    justificacion_atraso: str | None = Field(default=None, max_length=2000)
+    fecha_original: date | None = None
 
 
 class ActividadOut(BaseModel):
@@ -127,6 +140,30 @@ class ActividadOut(BaseModel):
     hora_fin: time | None = None
     aula: str
     estado: EstadoActividad
+    tema: str = ""
+    ajuste_inclusion: bool = False
+    detalle_inclusion: str = ""
+    justificacion_atraso: str = ""
+    fecha_original: date | None = None
+    tiene_evidencia: bool = False
+
+
+class TemaCreate(BaseModel):
+    nombre: str = Field(min_length=1, max_length=200)
+
+    @field_validator("nombre")
+    @classmethod
+    def _nombre_no_vacio(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("el nombre no puede estar vacío")
+        return v
+
+
+class TemaOut(BaseModel):
+    id: int
+    parcial_id: int
+    nombre: str
 
 
 class ImportRequest(BaseModel):
@@ -139,6 +176,21 @@ class ImportRequest(BaseModel):
 
 
 # --------------------------------------------------------------- conexión ---
+def _migrar_actividades(conn: sqlite3.Connection) -> None:
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(actividades)").fetchall()}
+    migraciones = [
+        ("tema", "TEXT NOT NULL DEFAULT ''"),
+        ("ajuste_inclusion", "INTEGER NOT NULL DEFAULT 0"),
+        ("detalle_inclusion", "TEXT NOT NULL DEFAULT ''"),
+        ("justificacion_atraso", "TEXT NOT NULL DEFAULT ''"),
+        ("fecha_original", "TEXT"),
+    ]
+    for col, ddl in migraciones:
+        if col not in cols:
+            conn.execute(f"ALTER TABLE actividades ADD COLUMN {col} {ddl}")
+            cols.add(col)
+
+
 def init_db(path: str) -> None:
     """Crea el esquema SQLite (para el lifespan de la aplicación)."""
     parent = os.path.dirname(os.path.abspath(path))
@@ -173,11 +225,32 @@ def init_db(path: str) -> None:
                 hora_inicio TEXT,
                 hora_fin TEXT,
                 aula TEXT NOT NULL DEFAULT '',
-                estado TEXT NOT NULL DEFAULT 'planificada'
+                estado TEXT NOT NULL DEFAULT 'planificada',
+                tema TEXT NOT NULL DEFAULT '',
+                ajuste_inclusion INTEGER NOT NULL DEFAULT 0,
+                detalle_inclusion TEXT NOT NULL DEFAULT '',
+                justificacion_atraso TEXT NOT NULL DEFAULT '',
+                fecha_original TEXT
             );
             CREATE INDEX IF NOT EXISTS idx_actividades_fecha ON actividades (fecha);
+            CREATE TABLE IF NOT EXISTS temas (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                parcial_id INTEGER NOT NULL REFERENCES parciales(id) ON DELETE CASCADE,
+                nombre TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS evidencias (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                actividad_id INTEGER NOT NULL REFERENCES actividades(id) ON DELETE CASCADE,
+                descripcion TEXT NOT NULL DEFAULT '',
+                nombre_archivo TEXT NOT NULL,
+                tipo_archivo TEXT NOT NULL,
+                tamano INTEGER NOT NULL,
+                archivo_guardado TEXT NOT NULL,
+                registrado_en TEXT NOT NULL
+            );
             """
         )
+        _migrar_actividades(conn)
         conn.commit()
     finally:
         conn.close()
@@ -214,8 +287,60 @@ def _error_horas(inicio: time | None, fin: time | None) -> str | None:
     return None
 
 
-def _actividad_out(row: sqlite3.Row) -> dict:
-    return dict(row)
+def _norm_text(value: str | None) -> str:
+    return (value or "").strip().casefold()
+
+
+def _actividad_out(row: sqlite3.Row, conn: sqlite3.Connection | None = None) -> dict:
+    data = dict(row)
+    data.setdefault("tema", "")
+    data["ajuste_inclusion"] = bool(data.get("ajuste_inclusion", 0))
+    data.setdefault("detalle_inclusion", "")
+    data.setdefault("justificacion_atraso", "")
+    data.setdefault("fecha_original", None)
+    if conn is not None:
+        cnt = conn.execute(
+            "SELECT COUNT(*) FROM evidencias WHERE actividad_id = ?", (row["id"],)
+        ).fetchone()[0]
+        data["tiene_evidencia"] = bool(cnt)
+    else:
+        data.setdefault("tiene_evidencia", False)
+    return data
+
+
+def _parcial(conn: sqlite3.Connection, parcial_id: int) -> sqlite3.Row:
+    row = conn.execute("SELECT * FROM parciales WHERE id = ?", (parcial_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="parcial no encontrado")
+    return row
+
+
+def _registrar_tema(
+    conn: sqlite3.Connection, parcial_id: int, nombre: str | None
+) -> None:
+    nombre = (nombre or "").strip()
+    if not nombre:
+        return
+    norm = nombre.casefold()
+    existing = conn.execute(
+        "SELECT id FROM temas WHERE parcial_id = ? AND LOWER(TRIM(nombre)) = ?",
+        (parcial_id, norm),
+    ).fetchone()
+    if existing is not None:
+        return
+    try:
+        conn.execute(
+            "INSERT INTO temas (parcial_id, nombre) VALUES (?, ?)",
+            (parcial_id, nombre),
+        )
+    except sqlite3.IntegrityError:
+        pass
+
+
+def _evidence_dir(request: Request) -> Path:
+    d = Path(request.app.state.db_path).resolve().parent / "evidencias"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
 
 
 # ------------------------------------------------------------- parciales ----
@@ -315,7 +440,9 @@ def crear_actividad(body: ActividadCreate, request: Request) -> dict:
             _validar_fecha_en_semana(semana, body.fecha)
             cur = conn.execute(
                 "INSERT INTO actividades (semana_id, titulo, descripcion, tipo, fecha,"
-                " hora_inicio, hora_fin, aula, estado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " hora_inicio, hora_fin, aula, estado, tema, ajuste_inclusion,"
+                " detalle_inclusion, justificacion_atraso, fecha_original)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     body.semana_id,
                     body.titulo,
@@ -326,12 +453,18 @@ def crear_actividad(body: ActividadCreate, request: Request) -> dict:
                     body.hora_fin.isoformat() if body.hora_fin else None,
                     body.aula,
                     body.estado.value,
+                    body.tema,
+                    int(body.ajuste_inclusion),
+                    body.detalle_inclusion,
+                    body.justificacion_atraso,
+                    body.fecha_original.isoformat() if body.fecha_original else None,
                 ),
             )
+            _registrar_tema(conn, semana["parcial_id"], body.tema)
         row = conn.execute(
             "SELECT * FROM actividades WHERE id = ?", (cur.lastrowid,)
         ).fetchone()
-        return _actividad_out(row)
+        return _actividad_out(row, conn)
     finally:
         conn.close()
 
@@ -370,7 +503,7 @@ def listar_actividades(
             (*params, limit, offset),
         ).fetchall()
         return {
-            "items": [dict(r) for r in rows],
+            "items": [_actividad_out(r, conn) for r in rows],
             "total": total,
             "limit": limit,
             "offset": offset,
@@ -388,7 +521,7 @@ def obtener_actividad(actividad_id: int, request: Request) -> dict:
         ).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="actividad no encontrada")
-        return _actividad_out(row)
+        return _actividad_out(row, conn)
     finally:
         conn.close()
 
@@ -405,6 +538,7 @@ def actualizar_actividad(
             ).fetchone()
             if row is None:
                 raise HTTPException(status_code=404, detail="actividad no encontrada")
+            excluded = body.model_dump(mode="json", exclude_unset=True)
             datos = {
                 "semana_id": body.semana_id
                 if body.semana_id is not None
@@ -417,17 +551,29 @@ def actualizar_actividad(
                 "fecha": body.fecha.isoformat()
                 if body.fecha is not None
                 else row["fecha"],
-                "hora_inicio": body.model_dump(mode="json", exclude_unset=True).get(
-                    "hora_inicio", row["hora_inicio"]
-                ),
-                "hora_fin": body.model_dump(mode="json", exclude_unset=True).get(
-                    "hora_fin", row["hora_fin"]
-                ),
+                "hora_inicio": excluded.get("hora_inicio", row["hora_inicio"]),
+                "hora_fin": excluded.get("hora_fin", row["hora_fin"]),
                 "aula": body.aula if body.aula is not None else row["aula"],
                 "estado": body.estado.value
                 if body.estado is not None
                 else row["estado"],
+                "tema": body.tema if body.tema is not None else row["tema"],
+                "ajuste_inclusion": int(body.ajuste_inclusion)
+                if body.ajuste_inclusion is not None
+                else row["ajuste_inclusion"],
+                "detalle_inclusion": body.detalle_inclusion
+                if body.detalle_inclusion is not None
+                else row["detalle_inclusion"],
+                "justificacion_atraso": body.justificacion_atraso
+                if body.justificacion_atraso is not None
+                else row["justificacion_atraso"],
             }
+            if "fecha_original" in excluded:
+                datos["fecha_original"] = (
+                    body.fecha_original.isoformat() if body.fecha_original else None
+                )
+            else:
+                datos["fecha_original"] = row["fecha_original"]
             if body.titulo is not None and not datos["titulo"].strip():
                 raise HTTPException(
                     status_code=422, detail="el título no puede estar vacío"
@@ -446,13 +592,17 @@ def actualizar_actividad(
                 "UPDATE actividades SET semana_id = :semana_id, titulo = :titulo,"
                 " descripcion = :descripcion, tipo = :tipo, fecha = :fecha,"
                 " hora_inicio = :hora_inicio, hora_fin = :hora_fin, aula = :aula,"
-                " estado = :estado WHERE id = :id",
+                " estado = :estado, tema = :tema, ajuste_inclusion = :ajuste_inclusion,"
+                " detalle_inclusion = :detalle_inclusion,"
+                " justificacion_atraso = :justificacion_atraso,"
+                " fecha_original = :fecha_original WHERE id = :id",
                 {**datos, "id": actividad_id},
             )
+            _registrar_tema(conn, semana["parcial_id"], datos["tema"])
         actualizada = conn.execute(
             "SELECT * FROM actividades WHERE id = ?", (actividad_id,)
         ).fetchone()
-        return _actividad_out(actualizada)
+        return _actividad_out(actualizada, conn)
     finally:
         conn.close()
 
@@ -486,7 +636,9 @@ def importar_actividades(body: ImportRequest, request: Request) -> dict:
                 _validar_fecha_en_semana(semana, item.fecha)
                 cur = conn.execute(
                     "INSERT INTO actividades (semana_id, titulo, descripcion, tipo, fecha,"
-                    " hora_inicio, hora_fin, aula, estado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    " hora_inicio, hora_fin, aula, estado, tema, ajuste_inclusion,"
+                    " detalle_inclusion, justificacion_atraso, fecha_original)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         item.semana_id,
                         item.titulo,
@@ -497,9 +649,361 @@ def importar_actividades(body: ImportRequest, request: Request) -> dict:
                         item.hora_fin.isoformat() if item.hora_fin else None,
                         item.aula,
                         item.estado.value,
+                        item.tema,
+                        int(item.ajuste_inclusion),
+                        item.detalle_inclusion,
+                        item.justificacion_atraso,
+                        item.fecha_original.isoformat()
+                        if item.fecha_original
+                        else None,
                     ),
                 )
+                _registrar_tema(conn, semana["parcial_id"], item.tema)
                 ids.append(cur.lastrowid)
         return {"creadas": len(ids), "ids": ids}
     finally:
         conn.close()
+
+
+# --------------------------------------------------------------- temas -------
+_ALLOWED_MIME = {
+    "image/png": ".png",
+    "image/jpeg": ".jpg",
+    "image/webp": ".webp",
+    "application/pdf": ".pdf",
+    "application/msword": ".doc",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+}
+
+_EXT_TO_MIME = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".pdf": "application/pdf",
+    ".doc": "application/msword",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+}
+
+
+@router.get("/parciales/{parcial_id}/temas", response_model=list[TemaOut])
+def listar_temas(parcial_id: int, request: Request) -> list[dict]:
+    conn = _db(request)
+    try:
+        _parcial(conn, parcial_id)
+        rows = conn.execute(
+            "SELECT * FROM temas WHERE parcial_id = ? ORDER BY id", (parcial_id,)
+        ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+@router.post("/parciales/{parcial_id}/temas", response_model=TemaOut, status_code=201)
+def crear_tema(parcial_id: int, body: TemaCreate, request: Request) -> dict:
+    conn = _db(request)
+    try:
+        with conn:
+            _parcial(conn, parcial_id)
+            _registrar_tema(conn, parcial_id, body.nombre)
+        row = conn.execute(
+            "SELECT * FROM temas WHERE parcial_id = ? AND LOWER(TRIM(nombre)) = ?",
+            (parcial_id, body.nombre.strip().casefold()),
+        ).fetchone()
+        if row is None:
+            row = conn.execute(
+                "SELECT * FROM temas WHERE parcial_id = ? ORDER BY id DESC LIMIT 1",
+                (parcial_id,),
+            ).fetchone()
+        return dict(row)
+    finally:
+        conn.close()
+
+
+@router.get("/parciales/{parcial_id}/temas/resumen")
+def resumen_temas(parcial_id: int, request: Request) -> dict:
+    conn = _db(request)
+    try:
+        _parcial(conn, parcial_id)
+        topics = conn.execute(
+            "SELECT * FROM temas WHERE parcial_id = ? ORDER BY id", (parcial_id,)
+        ).fetchall()
+        acts = conn.execute(
+            "SELECT a.* FROM actividades a JOIN semanas s ON a.semana_id = s.id "
+            "WHERE s.parcial_id = ?",
+            (parcial_id,),
+        ).fetchall()
+        completados = 0
+        for t in topics:
+            related = [
+                a for a in acts if _norm_text(a["tema"]) == _norm_text(t["nombre"])
+            ]
+            if not related:
+                continue
+            no_canceladas = [a for a in related if a["estado"] != "cancelada"]
+            if all(a["estado"] == "dictada" for a in no_canceladas):
+                completados += 1
+        return {"total": len(topics), "completados": completados}
+    finally:
+        conn.close()
+
+
+# ------------------------------------------------------------- evidencias ----
+@router.post("/actividades/{actividad_id}/evidencias", status_code=201)
+async def crear_evidencia(
+    actividad_id: int,
+    request: Request,
+    archivo: UploadFile = File(...),  # noqa: B008
+    descripcion: str = Form(default=""),
+) -> dict:
+    conn = _db(request)
+    try:
+        row = conn.execute(
+            "SELECT id FROM actividades WHERE id = ?", (actividad_id,)
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="actividad no encontrada")
+    finally:
+        conn.close()
+
+    if descripcion and len(descripcion) > 2000:
+        raise HTTPException(status_code=422, detail="descripción demasiado larga")
+
+    content = await archivo.read(5 * 1024 * 1024 + 1)
+    if len(content) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="El archivo supera 5 MiB")
+
+    mime = archivo.content_type or ""
+    if mime not in _ALLOWED_MIME:
+        suffix = Path(archivo.filename or "").suffix.lower()
+        mime = _EXT_TO_MIME.get(suffix, mime)
+    if mime not in _ALLOWED_MIME:
+        raise HTTPException(status_code=415, detail="Tipo de archivo no admitido")
+
+    original_name = Path(archivo.filename or "archivo").name
+    if not original_name:
+        original_name = "archivo"
+    saved_name = f"{uuid.uuid4().hex}{_ALLOWED_MIME[mime]}"
+
+    storage = _evidence_dir(request)
+    (storage / saved_name).write_bytes(content)
+
+    registrado_en = datetime.now(UTC).isoformat()
+    conn = _db(request)
+    try:
+        with conn:
+            cur = conn.execute(
+                "INSERT INTO evidencias (actividad_id, descripcion, nombre_archivo,"
+                " tipo_archivo, tamano, archivo_guardado, registrado_en)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    actividad_id,
+                    descripcion or "",
+                    original_name,
+                    mime,
+                    len(content),
+                    saved_name,
+                    registrado_en,
+                ),
+            )
+        row = conn.execute(
+            "SELECT id, actividad_id, descripcion, nombre_archivo, tipo_archivo,"
+            " tamano, registrado_en FROM evidencias WHERE id = ?",
+            (cur.lastrowid,),
+        ).fetchone()
+        return dict(row)
+    finally:
+        conn.close()
+
+
+@router.get("/evidencias")
+def listar_evidencias(request: Request, actividad_id: int | None = None) -> list[dict]:
+    conn = _db(request)
+    try:
+        if actividad_id is not None:
+            row = conn.execute(
+                "SELECT id FROM actividades WHERE id = ?", (actividad_id,)
+            ).fetchone()
+            if row is None:
+                raise HTTPException(status_code=404, detail="actividad no encontrada")
+        sql = (
+            "SELECT id, actividad_id, descripcion, nombre_archivo, tipo_archivo,"
+            " tamano, registrado_en FROM evidencias"
+        )
+        params: list = []
+        if actividad_id is not None:
+            sql += " WHERE actividad_id = ?"
+            params.append(actividad_id)
+        sql += " ORDER BY id"
+        rows = conn.execute(sql, params).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+@router.get("/evidencias/{evidencia_id}/archivo")
+def descargar_evidencia(evidencia_id: int, request: Request) -> Response:
+    conn = _db(request)
+    try:
+        row = conn.execute(
+            "SELECT nombre_archivo, tipo_archivo, archivo_guardado FROM evidencias WHERE id = ?",
+            (evidencia_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        raise HTTPException(status_code=404, detail="evidencia no encontrada")
+    storage = _evidence_dir(request)
+    path = storage / row["archivo_guardado"]
+    try:
+        resolved = path.resolve()
+        storage_resolved = storage.resolve()
+        if storage_resolved not in resolved.parents and resolved != storage_resolved:
+            raise HTTPException(status_code=404, detail="archivo no disponible")
+    except (OSError, RuntimeError):
+        raise HTTPException(status_code=404, detail="archivo no disponible")
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="archivo no disponible")
+    content = path.read_bytes()
+    safe_name = Path(row["nombre_archivo"]).name.replace('"', "")
+    return Response(
+        content=content,
+        media_type=row["tipo_archivo"],
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
+    )
+
+
+# ---------------------------------------------------------- reporte parcial ---
+def _reporte_parcial(parcial_id: int, request: Request) -> dict:
+    conn = _db(request)
+    try:
+        _parcial(conn, parcial_id)
+        topics = conn.execute(
+            "SELECT * FROM temas WHERE parcial_id = ? ORDER BY id", (parcial_id,)
+        ).fetchall()
+        acts = conn.execute(
+            "SELECT a.* FROM actividades a JOIN semanas s ON a.semana_id = s.id "
+            "WHERE s.parcial_id = ? ORDER BY a.id",
+            (parcial_id,),
+        ).fetchall()
+        ev_rows = conn.execute(
+            "SELECT e.actividad_id, COUNT(*) FROM evidencias e "
+            "JOIN actividades a ON a.id = e.actividad_id "
+            "JOIN semanas s ON s.id = a.semana_id "
+            "WHERE s.parcial_id = ? GROUP BY e.actividad_id",
+            (parcial_id,),
+        ).fetchall()
+        ev_counts = {r[0]: r[1] for r in ev_rows}
+
+        topic_by_norm = {}
+        for t in topics:
+            topic_by_norm.setdefault(_norm_text(t["nombre"]), t)
+
+        grouped: dict[int, list] = {t["id"]: [] for t in topics}
+        ungrouped: list = []
+        for a in acts:
+            t = topic_by_norm.get(_norm_text(a["tema"]))
+            if t is not None:
+                grouped[t["id"]].append(a)
+            else:
+                ungrouped.append(a)
+
+        temas_out = []
+        total_doc = 0
+        total_undoc = 0
+        total_acts = 0
+        for t in topics:
+            acts_t = grouped[t["id"]]
+            doc = 0
+            undoc = 0
+            act_list = []
+            for a in acts_t:
+                has_ev = ev_counts.get(a["id"], 0) > 0
+                if has_ev:
+                    doc += 1
+                else:
+                    undoc += 1
+                total_acts += 1
+                act_list.append(
+                    {
+                        "id": a["id"],
+                        "titulo": a["titulo"],
+                        "estado": a["estado"],
+                        "tiene_evidencia": has_ev,
+                    }
+                )
+            total_doc += doc
+            total_undoc += undoc
+            temas_out.append(
+                {
+                    "id": t["id"],
+                    "nombre": t["nombre"],
+                    "tema": t["nombre"],
+                    "total_actividades": len(acts_t),
+                    "documentadas": doc,
+                    "no_documentadas": undoc,
+                    "actividades": act_list,
+                }
+            )
+        if ungrouped:
+            doc = 0
+            undoc = 0
+            act_list = []
+            for a in ungrouped:
+                has_ev = ev_counts.get(a["id"], 0) > 0
+                if has_ev:
+                    doc += 1
+                else:
+                    undoc += 1
+                total_acts += 1
+                act_list.append(
+                    {
+                        "id": a["id"],
+                        "titulo": a["titulo"],
+                        "estado": a["estado"],
+                        "tiene_evidencia": has_ev,
+                    }
+                )
+            total_doc += doc
+            total_undoc += undoc
+            temas_out.append(
+                {
+                    "id": None,
+                    "nombre": "Sin tema",
+                    "tema": "Sin tema",
+                    "total_actividades": len(ungrouped),
+                    "documentadas": doc,
+                    "no_documentadas": undoc,
+                    "actividades": act_list,
+                }
+            )
+        return {
+            "parcial_id": parcial_id,
+            "temas": temas_out,
+            "total_temas": len(topics),
+            "total_actividades": total_acts,
+            "documentadas": total_doc,
+            "no_documentadas": total_undoc,
+            "total_documentadas": total_doc,
+            "total_no_documentadas": total_undoc,
+        }
+    finally:
+        conn.close()
+
+
+@router.get("/parciales/{parcial_id}/reporte")
+@router.post("/parciales/{parcial_id}/reporte")
+def reporte_parcial(parcial_id: int, request: Request) -> dict:
+    return _reporte_parcial(parcial_id, request)
+
+
+@router.get("/parciales/{parcial_id}/temas/reporte")
+@router.post("/parciales/{parcial_id}/temas/reporte")
+def reporte_parcial_temas(parcial_id: int, request: Request) -> dict:
+    return _reporte_parcial(parcial_id, request)
+
+
+@router.get("/reportes/parcial/{parcial_id}")
+@router.post("/reportes/parcial/{parcial_id}")
+def reporte_parcial_alias(parcial_id: int, request: Request) -> dict:
+    return _reporte_parcial(parcial_id, request)

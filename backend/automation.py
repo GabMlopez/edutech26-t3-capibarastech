@@ -389,11 +389,18 @@ class CambioReplanificacion(BaseModel):
 
 class ConfirmarReplanificacion(Replan):
     cambios: list[CambioReplanificacion] = Field(min_length=1, max_length=500)
+    confirmar: bool | None = None
+    justificacion: str | None = Field(default=None, max_length=2000)
+    motivo: str | None = Field(default=None, max_length=2000)
+    justificacion_atraso: str | None = Field(default=None, max_length=2000)
 
 
 @router.post("/replanificar/aplicar")
 def aplicar_replanificacion(body: ConfirmarReplanificacion, request: Request):
+    if body.confirmar is False:
+        raise HTTPException(status_code=422, detail="confirmación requerida")
     origen = body.fecha_no_laborable.isoformat()
+    reason = body.justificacion or body.motivo or body.justificacion_atraso or ""
     with closing(_db(request)) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
         ids, destinos = set(), set()
@@ -404,7 +411,7 @@ def aplicar_replanificacion(body: ConfirmarReplanificacion, request: Request):
                 (change.semana_id, body.parcial_id),
             ).fetchone()
             activity = conn.execute(
-                "SELECT a.id FROM actividades a JOIN semanas s ON s.id=a.semana_id WHERE a.id=? AND a.fecha=? AND s.parcial_id=? AND a.estado IN (?,?)",
+                "SELECT a.id, a.fecha FROM actividades a JOIN semanas s ON s.id=a.semana_id WHERE a.id=? AND a.fecha=? AND s.parcial_id=? AND a.estado IN (?,?)",
                 (
                     change.actividad_id,
                     origen,
@@ -438,13 +445,25 @@ def aplicar_replanificacion(body: ConfirmarReplanificacion, request: Request):
                 )
             ids.add(change.actividad_id)
             destinos.add(day)
+        original_dates = {}
+        for change in body.cambios:
+            act = conn.execute(
+                "SELECT fecha FROM actividades WHERE id=?", (change.actividad_id,)
+            ).fetchone()
+            original_dates[change.actividad_id] = act["fecha"] if act else origen
         for change in body.cambios:
             conn.execute(
-                "UPDATE actividades SET semana_id=?, fecha=?, estado=? WHERE id=?",
+                "UPDATE actividades SET semana_id=?, fecha=?, estado=?,"
+                " fecha_original=COALESCE(fecha_original, ?),"
+                " justificacion_atraso=CASE WHEN ? <> '' THEN ? ELSE justificacion_atraso END"
+                " WHERE id=?",
                 (
                     change.semana_id,
                     change.fecha.isoformat(),
                     "reprogramada",
+                    original_dates[change.actividad_id],
+                    reason,
+                    reason,
                     change.actividad_id,
                 ),
             )
