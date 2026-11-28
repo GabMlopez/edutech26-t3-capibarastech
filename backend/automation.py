@@ -5,6 +5,7 @@ from collections import Counter
 from contextlib import closing
 from datetime import date, datetime, timedelta
 from hashlib import sha256
+from pathlib import Path
 from typing import Literal
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
@@ -99,6 +100,16 @@ def init_automation(path):
         conn.execute(
             "CREATE TABLE IF NOT EXISTS feriados (fecha TEXT PRIMARY KEY, nombre TEXT NOT NULL)"
         )
+        # Curated national calendar: insert only; never overwrite a teacher's edits.
+        calendario = json.loads(
+            Path(__file__).with_name("feriados_ec_2026_2029.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        conn.executemany(
+            "INSERT OR IGNORE INTO feriados (fecha, nombre) VALUES (?, ?)",
+            calendario["holidays"],
+        )
 
         conn.execute(
             "CREATE TABLE IF NOT EXISTS whatsapp_reservas (fecha TEXT NOT NULL, destinatario TEXT NOT NULL, PRIMARY KEY(fecha, destinatario))"
@@ -130,6 +141,18 @@ def reservar_whatsapp(body: ReservaWhatsApp, request: Request):
             == 1
         )
     return {"reservado": reserved}
+
+
+@router.get("/feriados")
+def listar_feriados(request: Request, desde: date, hasta: date):
+    if not 0 <= (hasta - desde).days <= 366:
+        raise HTTPException(422, "rango de feriados inválido")
+    with closing(_db(request)) as conn:
+        rows = conn.execute(
+            "SELECT fecha, nombre FROM feriados WHERE fecha BETWEEN ? AND ? ORDER BY fecha",
+            (desde.isoformat(), hasta.isoformat()),
+        ).fetchall()
+    return {"items": [dict(row) for row in rows]}
 
 
 @router.post("/feriados", status_code=201)

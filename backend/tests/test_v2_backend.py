@@ -303,6 +303,23 @@ def test_replan_apply_confirmation(client, parcial):
     assert saved["fecha_original"] == "2026-03-05"
 
 
+def test_official_ecuador_holidays_alert_and_manual_override(client):
+    from backend.automation import init_automation
+
+    endpoint = "/api/v1/automatizacion/alertas"
+    feriados = client.get("/api/v1/automatizacion/feriados", params={"desde": "2026-12-18", "hasta": "2027-01-02"})
+    assert feriados.status_code == 200
+    assert any(item["fecha"] == "2026-12-25" for item in feriados.json()["items"])
+    week = client.get(endpoint, params={"fecha": "2026-12-18"}).json()["items"]
+    assert any(x["tipo"] == "feriado" and x["fecha"] == "2026-12-25" and x["dias"] == 7 for x in week)
+    three = client.get(endpoint, params={"fecha": "2026-12-22"}).json()["items"]
+    assert any(x["tipo"] == "feriado" and x["fecha"] == "2026-12-25" and x["dias"] == 3 for x in three)
+    assert client.post("/api/v1/automatizacion/feriados", json={"fecha": "2026-12-25", "nombre": "Ajuste docente"}).status_code == 201
+    init_automation(client.app.state.db_path)
+    week = client.get(endpoint, params={"fecha": "2026-12-18"}).json()["items"]
+    assert any(x["fecha"] == "2026-12-25" and x["nombre"] == "Ajuste docente" for x in week)
+
+
 def test_migration_existing_db(tmp_path):
     import sqlite3
 
