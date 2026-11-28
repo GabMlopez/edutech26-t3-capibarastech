@@ -9,6 +9,8 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.security import APIKeyHeader
 from starlette.datastructures import UploadFile
 
+from .automation import init_automation
+from .automation import router as automation_router
 from .documents import DocumentError, parse_document
 from .planning import init_db, router
 
@@ -29,6 +31,7 @@ def create_app(
             "PLADIN_DB_PATH", "data/pladin.sqlite3"
         )
         await run_in_threadpool(init_db, app.state.db_path)
+        await run_in_threadpool(init_automation, app.state.db_path)
         yield
 
     app = FastAPI(
@@ -45,6 +48,7 @@ def create_app(
             raise HTTPException(status_code=401, detail="Clave de servicio inválida")
 
     app.include_router(router, dependencies=[Depends(require_key)])
+    app.include_router(automation_router, dependencies=[Depends(require_key)])
 
     @app.get("/health")
     async def health() -> dict[str, str]:

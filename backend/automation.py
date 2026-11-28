@@ -1,0 +1,229 @@
+import sqlite3
+from collections import Counter
+from contextlib import closing
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from .planning import _db
+
+router = APIRouter(prefix="/api/v1/automatizacion", tags=["automatizacion"])
+TZ = ZoneInfo("America/Guayaquil")
+
+
+def today():
+    return datetime.now(TZ).date()
+
+
+class Periodo(BaseModel):
+    desde: date | None = None
+    hasta: date | None = None
+
+    @model_validator(mode="after")
+    def validar(self):
+        if (self.desde is None) != (self.hasta is None):
+            raise ValueError("indica ambas fechas o ninguna")
+        if self.desde and self.hasta and not 0 <= (self.hasta - self.desde).days <= 366:
+            raise ValueError("rango de fechas inválido")
+        return self
+
+    def fechas(self):
+        inicio = today()
+        return (self.desde or inicio).isoformat(), (
+            self.hasta or (inicio + timedelta(days=6))
+        ).isoformat()
+
+
+class Chat(Periodo):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    mensaje: str = Field(min_length=1, max_length=200)
+
+
+class Feriado(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    fecha: date
+    nombre: str = Field(min_length=1, max_length=120)
+
+
+class Replan(BaseModel):
+    parcial_id: int = Field(gt=0)
+    fecha_no_laborable: date
+    feriados: list[date] = Field(default_factory=list, max_length=100)
+
+
+def init_automation(path):
+    with closing(sqlite3.connect(path)) as conn, conn:
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS feriados (fecha TEXT PRIMARY KEY, nombre TEXT NOT NULL)"
+        )
+
+
+@router.post("/feriados", status_code=201)
+def guardar_feriado(body: Feriado, request: Request):
+    with closing(_db(request)) as conn, conn:
+        conn.execute(
+            "INSERT INTO feriados VALUES (?, ?) ON CONFLICT(fecha) DO UPDATE SET nombre=excluded.nombre",
+            (body.fecha.isoformat(), body.nombre),
+        )
+    return body
+
+
+@router.get("/alertas")
+def alertas(request: Request, fecha: date | None = None):
+    ahora = fecha or today()
+    if not date.min < ahora <= date.max - timedelta(days=7):
+        raise HTTPException(422, "fecha fuera del rango de alertas")
+    ayer, hoy, manana, d3, d7 = [
+        (ahora + timedelta(days=n)).isoformat() for n in (-1, 0, 1, 3, 7)
+    ]
+    with closing(_db(request)) as conn:
+        items = [
+            {
+                "tipo": "feriado",
+                **dict(r),
+                "dias": (date.fromisoformat(r["fecha"]) - ahora).days,
+            }
+            for r in conn.execute(
+                "SELECT * FROM feriados WHERE fecha IN (?, ?) ORDER BY fecha", (d3, d7)
+            )
+        ]
+        rows = conn.execute(
+            "SELECT id,titulo,fecha,hora_inicio FROM actividades WHERE estado IN ('planificada','reprogramada') AND fecha IN (?,?,?) ORDER BY fecha,id LIMIT 501",
+            (ayer, hoy, manana),
+        ).fetchall()
+    items.extend(
+        {"tipo": "atraso" if r["fecha"] < hoy else "recordatorio", **dict(r)}
+        for r in rows[:500]
+    )
+    return {"fecha": hoy, "items": items, "truncado": len(rows) > 500}
+
+
+@router.post("/replanificar")
+def replanificar(body: Replan, request: Request):
+    dia = body.fecha_no_laborable.isoformat()
+    with closing(_db(request)) as conn:
+        conn.execute("BEGIN")
+        parcial = conn.execute(
+            "SELECT * FROM parciales WHERE id=?", (body.parcial_id,)
+        ).fetchone()
+        if parcial is None:
+            raise HTTPException(404, "parcial no encontrado")
+        if not parcial["fecha_inicio"] <= dia <= parcial["fecha_fin"]:
+            raise HTTPException(422, "fecha fuera del parcial")
+        semanas = conn.execute(
+            "SELECT * FROM semanas WHERE parcial_id=?", (body.parcial_id,)
+        ).fetchall()
+        filas = conn.execute(
+            "SELECT a.id,a.fecha,a.titulo,a.estado FROM actividades a JOIN semanas s ON a.semana_id=s.id WHERE s.parcial_id=? AND a.fecha=? AND a.estado IN ('planificada','reprogramada') ORDER BY a.hora_inicio,a.id LIMIT 501",
+            (body.parcial_id, dia),
+        ).fetchall()
+        ocupados = {
+            r["fecha"]
+            for r in conn.execute(
+                "SELECT DISTINCT a.fecha FROM actividades a JOIN semanas s ON a.semana_id=s.id WHERE s.parcial_id=? AND a.estado != 'cancelada'",
+                (body.parcial_id,),
+            )
+        }
+        bloqueados = {
+            r["fecha"]
+            for r in conn.execute(
+                "SELECT fecha FROM feriados WHERE fecha BETWEEN ? AND ?",
+                (dia, parcial["fecha_fin"]),
+            )
+        }
+    bloqueados.update(x.isoformat() for x in body.feriados)
+    fin = date.fromisoformat(parcial["fecha_fin"])
+    dias = (
+        body.fecha_no_laborable + timedelta(days=i)
+        for i in range(1, (fin - body.fecha_no_laborable).days + 1)
+    )
+    libres = (
+        d.isoformat()
+        for d in dias
+        if d.weekday() < 5 and d.isoformat() not in bloqueados | ocupados
+    )
+    propuestas, sin_cupo = [], []
+    for row in filas[:500]:
+        destino = next(libres, None)
+        if destino is None:
+            sin_cupo.append(row["id"])
+        else:
+            semana = next(
+                s["id"]
+                for s in semanas
+                if s["fecha_inicio"] <= destino <= s["fecha_fin"]
+            )
+            propuestas.append(
+                {
+                    "id": row["id"],
+                    "titulo": row["titulo"],
+                    "fecha_propuesta": destino,
+                    "semana_id": semana,
+                }
+            )
+    return {
+        "propuestas": propuestas,
+        "sin_cupo": sin_cupo,
+        "truncado": len(filas) > 500,
+        "aplicado": False,
+    }
+
+
+@router.post("/reporte")
+def reporte(body: Periodo, request: Request):
+    desde, hasta = body.fechas()
+    with closing(_db(request)) as conn:
+        estados = Counter(
+            dict(
+                conn.execute(
+                    "SELECT estado, COUNT(*) FROM actividades WHERE fecha BETWEEN ? AND ? GROUP BY estado",
+                    (desde, hasta),
+                )
+            )
+        )
+    total = estados.total()
+    vigentes = total - estados["cancelada"]
+    return {
+        "desde": desde,
+        "hasta": hasta,
+        "total": total,
+        "por_estado": dict(estados),
+        "porcentaje_dictadas": round(100 * estados["dictada"] / vigentes, 2)
+        if vigentes
+        else None,
+    }
+
+
+@router.post("/chatbot")
+def chatbot(body: Chat, request: Request):
+    mensaje = body.mensaje.casefold()
+    if mensaje.startswith("plan:") and body.mensaje[5:].strip():
+        tema = body.mensaje[5:].strip()
+        return {
+            "intencion": "plan",
+            "respuesta": f"Borrador por plantilla para {tema}. No se ha guardado.",
+            "borrador": [
+                {"tipo": tipo, "titulo": f"{prefijo} {tema}"[:200]}
+                for tipo, prefijo in [
+                    ("clase", "Introducción a"),
+                    ("tarea", "Práctica sobre"),
+                    ("leccion", "Repaso de"),
+                ]
+            ],
+        }
+    if any(t in mensaje for t in ("calendario", "agenda", "actividades")):
+        desde, hasta = body.fechas()
+        with closing(_db(request)) as conn:
+            rows = conn.execute(
+                "SELECT titulo,tipo,fecha,hora_inicio,estado FROM actividades WHERE fecha BETWEEN ? AND ? ORDER BY fecha,hora_inicio,id LIMIT 21",
+                (desde, hasta),
+            ).fetchall()
+        return {
+            "intencion": "calendario",
+            "respuesta": f"Actividades del {desde} al {hasta}.",
+            "actividades": [dict(r) for r in rows[:20]],
+            "truncado": len(rows) > 20,
+        }
+    return {"intencion": "ayuda", "respuesta": "Escribe «calendario» o «Plan: tema»."}
