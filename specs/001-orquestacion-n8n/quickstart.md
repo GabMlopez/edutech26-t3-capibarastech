@@ -18,3 +18,5 @@ instancia de prueba. Configurar las dos credenciales de servicio referidas en
 - Replanificación: consultar una fecha con actividad y confirmar que `aplicado` sea falso y que la fecha original no haya cambiado en la API.
 
 No activar envíos, usar datos reales ni copiar un secreto en el JSON del workflow.
+
+Para presentar la replanificación, usar exclusivamente el recorrido integrado documentado en `n8n/automatizaciones.md`; no hay disparador manual en este workflow.

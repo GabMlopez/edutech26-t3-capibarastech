@@ -1,10 +1,17 @@
+import json
+import os
 import sqlite3
 from collections import Counter
 from contextlib import closing
 from datetime import date, datetime, timedelta
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, build_opener
+from urllib.request import Request as OutboundRequest
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .planning import _db
@@ -246,3 +253,64 @@ def chatbot(body: Chat, request: Request):
             "truncado": len(rows) > 20,
         }
     return {"intencion": "ayuda", "respuesta": "Escribe «calendario» o «Plan: tema»."}
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+@router.post("/replanificar/propuesta")
+def solicitar_propuesta(body: Replan):
+    """Entrada para el servidor del frontend. Nunca entrega la clave del webhook."""
+    url = os.getenv("PLADIN_N8N_REPLAN_URL", "")
+    key = os.getenv("PLADIN_N8N_REPLAN_KEY", "")
+    parts = urlsplit(url)
+    local = parts.scheme == "http" and parts.hostname in {
+        "127.0.0.1",
+        "localhost",
+        "::1",
+    }
+    if (
+        not key
+        or not parts.hostname
+        or parts.username
+        or parts.password
+        or parts.fragment
+        or not (local or parts.scheme == "https")
+    ):
+        raise HTTPException(503, "Integración de replanificación n8n no configurada")
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "X-Pladin-Webhook-Key": key,
+    }
+    outbound = OutboundRequest(
+        url, data=body.model_dump_json().encode(), headers=headers, method="POST"
+    )
+    opener = build_opener(NoRedirect())
+    try:
+        try:
+            response = opener.open(outbound, timeout=25)
+        except HTTPError as exc:
+            response = exc
+        with response:
+            code = response.getcode()
+            if code not in {200, 404, 422}:
+                raise HTTPException(502, "n8n no pudo procesar la replanificación")
+            limit = 512_000
+            raw = response.read(limit + 1)
+            if len(raw) > limit:
+                raise ValueError("respuesta demasiado grande")
+            data = json.loads(raw)
+            if not isinstance(data, dict) or (
+                code == 200
+                and (
+                    data.get("aplicado") is not False
+                    or not isinstance(data.get("propuestas"), list)
+                )
+            ):
+                raise ValueError("respuesta de n8n inválida")
+    except (TimeoutError, URLError, OSError, ValueError) as exc:
+        raise HTTPException(502, "n8n no devolvió una respuesta válida") from exc
+    return JSONResponse(data, status_code=code)

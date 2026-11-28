@@ -183,77 +183,6 @@
     },
     {
       "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 2
-          },
-          "conditions": [
-            {
-              "id": "ba4e220a-f78d-4f0a-99d1-bf5c504cf921",
-              "leftValue": "={{ $json.demo === true }}",
-              "rightValue": "",
-              "operator": {
-                "type": "boolean",
-                "operation": "true",
-                "singleValue": true
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      },
-      "id": "a03fa95e-9e91-414b-a3d3-fd05540ab680",
-      "name": "¿Ejecución de demo?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        2160,
-        -190
-      ]
-    },
-    {
-      "parameters": {},
-      "id": "dcd9ec9b-ff12-4046-b115-acf692b47e21",
-      "name": "Ejecutar demo sin backend",
-      "type": "n8n-nodes-base.manualTrigger",
-      "typeVersion": 1,
-      "position": [
-        960,
-        -460
-      ]
-    },
-    {
-      "parameters": {
-        "jsCode": "return [{json:{demo:true,parcial_id:1,fecha_no_laborable:'2026-03-05',fecha_fin:'2026-03-11',\n  semanas:[{id:1,fecha_inicio:'2026-03-02',fecha_fin:'2026-03-08'},{id:2,fecha_inicio:'2026-03-09',fecha_fin:'2026-03-11'}],\n  candidatas:[{id:101,titulo:'Clase de fracciones'},{id:102,titulo:'Taller de geometría'},{id:103,titulo:'Tutoría'}],\n  bloqueados:['2026-03-06'],ocupados:['2026-03-10'],truncado:false}}];"
-      },
-      "id": "a59a83b3-0c4b-48fc-a0be-7089e8f34cb2",
-      "name": "Cargar calendario ficticio",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        1200,
-        -460
-      ]
-    },
-    {
-      "parameters": {
-        "jsCode": "return [{json:$input.first().json.body}];"
-      },
-      "id": "5307e3f5-7546-480b-8f34-6f955b7dcfb5",
-      "name": "Mostrar resultado de demo",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        2400,
-        -350
-      ]
-    },
-    {
-      "parameters": {
         "respondWith": "json",
         "responseBody": "={{ $json.body }}",
         "options": {
@@ -265,7 +194,7 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.4,
       "position": [
-        2640,
+        2240,
         0
       ]
     }
@@ -341,29 +270,7 @@
       "main": [
         [
           {
-            "node": "¿Ejecución de demo?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Ejecutar demo sin backend": {
-      "main": [
-        [
-          {
-            "node": "Cargar calendario ficticio",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Cargar calendario ficticio": {
-      "main": [
-        [
-          {
-            "node": "Buscar días hábiles",
+            "node": "Responder al cliente",
             "type": "main",
             "index": 0
           }
@@ -393,24 +300,6 @@
         [
           {
             "node": "Buscar días hábiles",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Responder al cliente",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "¿Ejecución de demo?": {
-      "main": [
-        [
-          {
-            "node": "Mostrar resultado de demo",
             "type": "main",
             "index": 0
           }

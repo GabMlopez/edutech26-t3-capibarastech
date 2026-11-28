@@ -10,3 +10,5 @@ Verificación: cuatro pruebas de decisión, 20 pruebas backend y ejecución real
 
 - [x] T006 Implementar contexto de lectura y mover cálculo, asignación y revisión al workflow.
 - [x] T007 Agregar demo manual ficticia y pruebas de reglas.
+
+- [x] T008 Quitar rama de demo del flujo de presentación y añadir entrada FastAPI para el frontend.

@@ -113,3 +113,51 @@ def test_replanning_context_is_read_only(tmp_path):
         assert r.json()["semanas"][0]["id"] == w["id"]
         assert c.get(root + f"/actividades/{a['id']}").json()["fecha"] == "2026-03-05"
         assert c.post(url, json={**body, "parcial_id": 999}).status_code == 404
+
+
+def test_frontend_gateway_calls_n8n(tmp_path, monkeypatch):
+    import json
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+
+    seen = []
+
+    class Hook(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            seen.append((self.path, self.headers["X-Pladin-Webhook-Key"], body))
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"propuestas":[],"aplicado":false}')
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Hook) as server:
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            url = "/api/v1/automatizacion/replanificar/propuesta"
+            data = {"parcial_id": 1, "fecha_no_laborable": "2026-03-05"}
+            with TestClient(
+                create_app(db_path=tmp_path / "gateway.db", api_key="fixture")
+            ) as c:
+                assert c.post(url, json=data).status_code == 401
+                c.headers["X-API-Key"] = "fixture"
+                monkeypatch.delenv("PLADIN_N8N_REPLAN_URL", raising=False)
+                assert c.post(url, json=data).status_code == 503
+                monkeypatch.setenv(
+                    "PLADIN_N8N_REPLAN_URL",
+                    f"http://127.0.0.1:{server.server_port}/webhook/pladin-replanificar",
+                )
+                monkeypatch.setenv("PLADIN_N8N_REPLAN_KEY", "fixture-webhook-key")
+                r = c.post(url, json=data)
+                assert r.status_code == 200 and r.json()["aplicado"] is False
+                assert seen == [
+                    (
+                        "/webhook/pladin-replanificar",
+                        "fixture-webhook-key",
+                        {**data, "feriados": []},
+                    )
+                ]
+        finally:
+            server.shutdown()
+            worker.join()

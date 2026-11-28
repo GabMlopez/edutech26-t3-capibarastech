@@ -34,8 +34,11 @@ aplicar la replanificación tras confirmación con trazabilidad.
 
 La especificación, plan y tareas están en `specs/001-orquestacion-n8n/`.
 
-### Replanificación: motor en n8n y demostración
+### Replanificación: recorrido integrado
 
-El webhook valida datos y consulta `POST /api/v1/automatizacion/replanificar/contexto` para leer un snapshot. n8n calcula los días hábiles, excluye feriados, fines de semana y días ocupados, asigna una actividad por día y separa las que quedaron sin cupo. No guarda cambios ni verifica disponibilidad de profesores o aulas.
+1. El servidor del frontend (o un proxy autenticado, no JavaScript del navegador) llama a `POST /api/v1/automatizacion/replanificar/propuesta` con el `X-API-Key` del backend guardado del lado servidor y un cuerpo como `{"parcial_id":1,"fecha_no_laborable":"2026-03-05"}`.
+2. FastAPI invoca el webhook `pladin-replanificar` usando `PLADIN_N8N_REPLAN_URL` y `PLADIN_N8N_REPLAN_KEY` (valor de la credencial `X-Pladin-Webhook-Key`). En Cloud, usar la URL HTTPS del webhook publicado tras verificar la configuración.
+3. n8n consulta `POST /api/v1/automatizacion/replanificar/contexto` con su credencial independiente `X-API-Key`. Por ello el backend actualizado debe ser alcanzable por HTTPS desde n8n Cloud.
+4. n8n calcula los días hábiles, excluye feriados, fines de semana y días ocupados, asigna una actividad por día y separa las que quedaron sin cupo. La API devuelve `decision`, `propuestas`, `sin_cupo` y `aplicado: false` al frontend para mostrar la propuesta. No hay escritura.
 
-En el editor, ejecuta **Ejecutar demo sin backend** y abre **Mostrar resultado de demo**. La muestra contiene tres actividades: dos reciben fechas y una queda sin cupo. No requiere credenciales, no consulta FastAPI y no usa datos reales. Para usar el webhook real, despliega el backend actualizado y configura la URL HTTPS y las credenciales de servicio.
+El caso de presentación debe usar registros de prueba creados en FastAPI, no un calendario fijo insertado en n8n. No publicar hasta conectar la API y verificar el recorrido con el frontend.
