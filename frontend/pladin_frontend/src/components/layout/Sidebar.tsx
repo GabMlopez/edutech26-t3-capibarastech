@@ -1,7 +1,8 @@
 import React from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { Icon, IconName } from '@/components/common/Icon';
-import { mockCurrentUser } from '@/mocks/user';
+import { useSession } from '@/auth/session';
+import { roleLabels } from '@/auth/demo';
 
 interface SidebarProps {
   isOpenMobile: boolean;
@@ -30,6 +31,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isCollapsed = false,
 }) => {
   const location = useLocation();
+  const {user} = useSession();
+  const profile={name:user?.name??'',initials:user?.name.split(/\s+/).slice(0,2).map(n=>n[0]).join('')??'',roleLabel:user?roleLabels[user.role]:''};
 
   // Desktop Content
   const desktopContent = (
@@ -112,17 +115,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3'}`}>
           <div
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#dce9df] text-xs font-bold text-[#285f50]"
-            title={`${mockCurrentUser.name} (${mockCurrentUser.roleLabel})`}
+            title={`${profile.name} (${profile.roleLabel})`}
           >
-            {mockCurrentUser.initials}
+            {profile.initials}
           </div>
           {!isCollapsed && (
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-semibold text-[#202b28]">
-                {mockCurrentUser.name}
+                {profile.name}
               </p>
               <p className="truncate text-[10px] text-[#89948e]">
-                {mockCurrentUser.roleLabel}
+                {profile.roleLabel}
               </p>
             </div>
           )}
@@ -191,14 +194,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <div className="mt-auto border-t border-[#e6e9e3] pt-5">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#dce9df] text-xs font-bold text-[#285f50]">
-            {mockCurrentUser.initials}
+            {profile.initials}
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-xs font-semibold text-[#202b28]">
-              {mockCurrentUser.name}
+              {profile.name}
             </p>
             <p className="truncate text-[10px] text-[#89948e]">
-              {mockCurrentUser.roleLabel}
+              {profile.roleLabel}
             </p>
           </div>
         </div>
