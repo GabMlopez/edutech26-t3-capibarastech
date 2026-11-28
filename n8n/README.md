@@ -2,12 +2,13 @@
 
 ## Archivos incluidos
 
-Los siete flujos están versionados en este directorio:
+Los ocho flujos están versionados en este directorio:
 
 | Archivo | Disparador | Estado |
 |---|---|---|
 | `vista-previa-documentos.json` | POST `pladin-vista-previa` | Importado por el script local. |
 | `chatbot.json` | POST `pladin-chatbot` | Importado por el script local. |
+| `generar-semana.json` | POST `pladin-generar-semana` | Importación manual hasta integrar el script local. |
 | `replanificar.json` | POST `pladin-replanificar` | Importado por el script local. |
 | `reporte.json` | POST `pladin-reporte` | Importado por el script local. |
 | `alertas.json` | Programado (07:00 Ecuador) | Manual; no lo importa el script. |
@@ -87,6 +88,21 @@ la URL automáticamente.
 docker run -d --name pladin-ollama -p 127.0.0.1:11434:11434 -e OLLAMA_NO_CLOUD=1 -v pladin-ollama:/root/.ollama ollama/ollama:latest
 docker exec pladin-ollama ollama pull qwen2.5:3b
 ```
+
+## Propuestas semanales (sin escritura)
+
+`generar-semana.json` recibe JSON con `parcial_id` (entero positivo), `tema`
+(texto), `desde`/`hasta` (fechas AAAA-MM-DD en un máximo de siete días) y
+`hora_inicio`/`hora_fin` (HH:MM). `feriados` es una lista **opcional** de fechas
+proporcionadas por el llamante; no se sincroniza automáticamente con un
+calendario nacional ni se verifica contra los feriados guardados en FastAPI.
+El flujo lee las semanas del parcial en FastAPI y consulta a Ollama local; la
+respuesta contiene `decision: "propuesta"`, `aplicado: false` y actividades con
+`semana_id` y `tema`. **No** llama a `POST /actividades/importar` ni guarda datos.
+El docente debe revisar y confirmar por separado en la API. Requiere las
+credenciales Header Auth indicadas arriba y Ollama local con `qwen2.5:3b`.
+Las alertas a 7 y 3 días usan únicamente fechas de feriados previamente
+guardadas en FastAPI; este flujo no registra feriados ni envía mensajes.
 
 ## Otros flujos
 
