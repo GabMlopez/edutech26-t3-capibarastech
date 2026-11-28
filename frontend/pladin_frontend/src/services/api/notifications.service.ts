@@ -1,7 +1,7 @@
 import { AcademicNotification, NotificationCategory } from '@/types/notification';
 import { api } from './client';
 
-const ALERTAS_PATH = '/api/v1/alertas';
+const ALERTAS_PATH = '/api/v1/automatizacion/alertas';
 
 function etiquetaFecha(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number);
