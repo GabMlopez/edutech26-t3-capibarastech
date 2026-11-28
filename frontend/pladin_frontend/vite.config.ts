@@ -30,13 +30,26 @@ export default defineConfig(({ mode }) => {
       },
     },
   } satisfies Record<string, import('vite').ProxyOptions>;
+  const integrations = [
+    ['/integraciones/n8n/chat',env.PLADIN_N8N_CHAT_URL,'/pladin-chatbot'],
+    ['/integraciones/n8n/reporte',env.PLADIN_N8N_REPORT_URL,'/pladin-reporte'],
+  ];
+  for (const [route, url, expectedPath] of integrations) {
+    if (!url) continue;
+    const target=new URL(url);
+    if (!env.PLADIN_N8N_WORKFLOW_KEY || target.username || target.password || target.search || target.hash || !target.pathname.endsWith(expectedPath)
+      || !(target.protocol==='https:' || (target.protocol==='http:' && ['localhost','127.0.0.1'].includes(target.hostname)))) throw Error('Webhook n8n inválido');
+    proxy[route]={target:target.origin,changeOrigin:true,rewrite:()=>target.pathname,configure(server){
+      server.on('proxyReq',req=>{req.removeHeader('X-API-Key');req.removeHeader('X-Pladin-Webhook-Key');req.setHeader('X-Pladin-Webhook-Key',env.PLADIN_N8N_WORKFLOW_KEY);});
+    }};
+  }
   const localOnly: Plugin = {
     name: 'pladin-local-api',
     configureServer(server) { server.middlewares.use(guard); },
     configurePreviewServer(server) { server.middlewares.use(guard); },
   };
   function guard(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse, next: () => void) {
-    if (!req.url?.startsWith('/api/v1') && !req.url?.startsWith('/integraciones/n8n/importar')) return next();
+    if (!req.url?.startsWith('/api/v1') && !req.url?.startsWith('/integraciones/n8n/')) return next();
     const host = req.headers.host ?? '';
     const expected = `http://${host}`;
     const origin = req.headers.origin;

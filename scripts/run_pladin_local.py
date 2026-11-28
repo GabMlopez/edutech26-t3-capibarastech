@@ -111,6 +111,8 @@ def main():
         "http://127.0.0.1:5678/webhook/pladin-replanificar",
     )
     import_hook = "http://127.0.0.1:5678/webhook/pladin-vista-previa"
+    chat_hook = "http://127.0.0.1:5678/webhook/pladin-chatbot"
+    report_hook = "http://127.0.0.1:5678/webhook/pladin-reporte"
     db.parent.mkdir(parents=True, exist_ok=True)
     key, hook_key = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     name = "pladin-local-" + secrets.token_hex(4)
@@ -135,6 +137,8 @@ def main():
             temp.chmod(0o755)
             flow_ids = {
                 "replanificar": "pladinLocalReplan01",
+                "chatbot": "pladinLocalChat01",
+                "reporte": "pladinLocalReport01",
                 "vista-previa-documentos": "pladinLocalImport01",
             }
             flows = [
@@ -190,6 +194,8 @@ def main():
         )
         wait(hook, protected=True)
         wait(import_hook, protected=True)
+        wait(chat_hook, protected=True)
+        wait(report_hook, protected=True)
         env = {
             **os.environ,
             "PLADIN_API_KEY": key,
@@ -228,6 +234,9 @@ def main():
                     "PLADIN_API_URL": api,
                     "PLADIN_N8N_IMPORT_URL": import_hook,
                     "PLADIN_N8N_IMPORT_KEY": hook_key,
+                    "PLADIN_N8N_CHAT_URL": chat_hook,
+                    "PLADIN_N8N_REPORT_URL": report_hook,
+                    "PLADIN_N8N_WORKFLOW_KEY": hook_key,
                 },
                 start_new_session=True,
             )

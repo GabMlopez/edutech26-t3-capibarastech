@@ -9,7 +9,7 @@ llamarse directamente desde el navegador de un usuario final.
 
 | Archivo | Disparador | Entrada y resultado |
 | --- | --- | --- |
-| `chatbot.json` | POST `pladin-chatbot` | `mensaje`, `desde` y `hasta` opcionales en pareja. `calendario` consulta actividades y `Plan: tema` produce un borrador por plantilla. No usa IA generativa, no transcribe voz y no escribe actividades. |
+| `chatbot.json` | POST `pladin-chatbot` | `mensaje`, `desde` y `hasta` opcionales en pareja. `agenda` y `actividades de hoy` consultan SQLite a través de FastAPI; n8n clasifica preguntas permitidas, ofrece sugerencias y devuelve enlaces de navegación o actividades guardadas. Las preguntas ajenas a Pladin no consultan la base. No usa IA generativa ni escribe actividades. El lanzador conecta el asistente al webhook local; el acceso por roles sigue siendo de demostración. |
 | `replanificar.json` | POST `pladin-replanificar` | `parcial_id`, `fecha_no_laborable` y opcional `feriados` (lista de fechas). Sugiere fechas hábiles libres dentro del parcial. No aplica cambios y no valida disponibilidad de profesor/aula. |
 | `feriados.json` | POST `pladin-feriados` | `fecha` y `nombre`. Actualiza el único registro de esa fecha; reserva este webhook para el equipo autorizado. |
 | `alertas.json` | Diario, 07:00 Ecuador continental | Consulta feriados a 3 y 7 días, atrasos de ayer y recordatorios de hoy/mañana. Produce un resumen; no envía notificaciones. Ejecutar manualmente para revisar antes de conectarlo a un canal. |
