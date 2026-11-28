@@ -50,6 +50,19 @@
     },
     {
       "parameters": {
+        "jsCode": "const {statusCode,body}=$input.first().json;\nif(statusCode!==200)return [{json:{statusCode,body}}];\nif(!Number.isInteger(body?.total)||body.total<0||!body.por_estado||typeof body.por_estado!=='object')return [{json:{statusCode:502,body:{detail:'Reporte inválido'}}}];\nconst labels={planificada:'Planificadas',reprogramada:'Reprogramadas',dictada:'Dictadas',cancelada:'Canceladas'};\nconst filas=Object.entries(labels).map(([key,estado])=>({estado,cantidad:body.por_estado[key]??0}));\nreturn [{json:{statusCode,body:{...body,origen:'n8n',filas}}}];"
+      },
+      "id": "87a26af6-7f22-4002-b611-2c4075fcf616",
+      "name": "Preparar reporte institucional",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
         "respondWith": "json",
         "responseBody": "={{ $json.body }}",
         "options": {
@@ -61,7 +74,7 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.4,
       "position": [
-        520,
+        760,
         0
       ]
     }
@@ -79,6 +92,17 @@
       ]
     },
     "Llamar a FastAPI": {
+      "main": [
+        [
+          {
+            "node": "Preparar reporte institucional",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar reporte institucional": {
       "main": [
         [
           {

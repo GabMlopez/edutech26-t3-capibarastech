@@ -1,42 +1,75 @@
-# Pladin
+# Frontend de Pladin
 
-**Pladin** (planea, diseña, instruye) es una plataforma web y móvil de planificación académica para colegios y escuelas. Permite a supervisores de área y profesores organizar el avance de una asignatura por parciales y semanas, registrar las actividades de cada clase (temas, deberes, lecciones, pruebas y exámenes), visualizarlas en un calendario con recordatorios y reorganizar el cronograma cuando ocurre un atraso o un feriado.
+## Revisión local integrada (Linux y Docker)
 
-## Problema que resuelve
+Con las dependencias Python y npm instaladas según la sección siguiente, ejecuta
+`.venv/bin/python scripts/run_pladin_local.py --seed` desde la raíz. Arranca
+FastAPI, Vite y un n8n local configurado. El argumento `--seed` inserta ejemplos
+sintéticos a través de la API, y SQLite conserva los datos en `data/pladin.sqlite3`.
+Abre `http://127.0.0.1:5173/profesor/replanificar`, elige el parcial sintético y
+la fecha que indica su nombre. Genera la propuesta y confirma para guardar. No
+se envían notificaciones reales. Detén los servicios con Ctrl+C.
 
-Los docentes dedican una parte importante de su tiempo a decidir y controlar *qué* deben dictar en cada clase, en lugar de concentrarse en *cómo* enseñar. La planificación suele estar dispersa en documentos Word o Excel, sin trazabilidad del avance, sin alertas por atrasos y sin una forma sencilla de reajustar el cronograma cuando se pierde una clase o se acerca un feriado. El resultado es un sílabo desactualizado, temas sin cubrir y poca visibilidad para la institución.
+## Revisión local sin n8n
 
-## Propuesta
+Desde la raíz, en una terminal (establece una clave local aleatoria):
 
-Pladin centraliza la planificación académica en un solo lugar y automatiza las tareas repetitivas:
+```sh
+export PLADIN_API_KEY='<clave local>'
+python3 -m venv .venv
+.venv/bin/python -m pip install -r backend/requirements.txt
+.venv/bin/uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
 
-- Planificación por **parciales** (3, 4, 5 o los que defina la institución) con organización **semanal** de actividades.
-- Cada actividad tiene **título, descripción, tipo, fecha, hora y aula**, y se refleja en un **calendario con recordatorios** accesible desde el celular.
-- Carga de actividades **una a una** o de forma masiva desde un **documento Word/Excel** con un formato definido.
-- **Generación de planes con IA** a partir de un tema o del material que cargue el profesor.
-- **Reorganización automática del calendario** (o manual, a elección del docente) cuando se atrasa un tema, se pierde un día de clase o se aproxima un feriado.
-- **Reportes de cumplimiento** del sílabo por asignatura, profesor, paralelo y grado, con porcentajes de avance y atrasos.
-- Gestión institucional de usuarios, materias, cursos y asignaciones docentes.
+En otra terminal, con la misma clave:
 
-## Usuarios
+```sh
+cd frontend/pladin_frontend
+npm ci
+PLADIN_API_KEY='<misma clave local>' npm run dev
+```
 
-| Rol | Responsabilidad principal |
-|---|---|
-| **Administrador general** | Gestiona la institución: usuarios, supervisores, materias, cursos/paralelos y la plantilla institucional de reportes. Acceso maestro, excepto a la planificación personal del profesor. |
-| **Supervisor / jefe de área** | Define el calendario y los temas del parcial de su asignatura, asigna profesores a clases y supervisa el cumplimiento del sílabo con reportes. |
-| **Profesor** | Ejecuta la planificación de sus materias: registra actividades, evidencias, justifica atrasos, aplica ajustes de inclusión y reorganiza su cronograma. |
+Abre `http://127.0.0.1:5173/profesor/planificaciones`. La API se llama por el
+proxy local de Vite y la clave se agrega del lado servidor. Se puede cambiar
+el destino con `PLADIN_API_URL`. Estas opciones solo son para revisión local;
+no publiques Vite como servidor autenticado. Producción requiere sesión de
+usuario, permisos y un proxy autenticado que inyecte la clave de servicio.
 
-## Alcance
+1. Crea un parcial con un rango de fechas y registra una actividad.
+2. Consulta el calendario, el listado o la agenda. Para importar, usa las
+   columnas documentadas en `backend/README.md`, revisa errores, selecciona
+   el parcial y confirma.
+3. Para replanificar, configura el webhook según `n8n/automatizaciones.md`.
+   Selecciona el parcial y el día afectado. La pantalla muestra la propuesta de n8n y guarda los cambios en SQLite solo al confirmar.
 
-Pladin cubre la **planificación académica**: sílabo por parcial, plan semanal, actividades, calendario, recordatorios, evidencias de clase, replanificación asistida por IA y reportes institucionales.
+Catálogos, roles, evidencias, inclusión, asistente anterior y notificaciones de
+la interfaz siguen siendo pantallas de prototipo; no se presentan como
+funcionalidades persistidas. No se habilita WhatsApp desde el navegador.
 
-## Fuera del alcance
+`npm run build` y `npm run lint` verifican el frontend.
 
-- Planificación **personal** del profesor (agenda privada, tareas personales).
-- Gestión de estudiantes, matrícula, calificaciones o asistencia.
-- Uso en instituciones privadas: el producto está orientado a escuelas y colegios públicos.
-- Revisión automática de evidencias con IA: funcionalidad **por definir**.
+## Acceso por roles de demostración
 
-## Valor
+`http://127.0.0.1:5173/login` · cuentas de demostración:
+`admin@pladin.test`, `supervisor@pladin.test`, `profesor@pladin.test`. Clave
+inicial de los ejemplos: `PladinDemo#2026`. El administrador debe cambiarla
+al entrar por primera vez. La sesión dura lo que la pestaña; los cambios a
+cuentas, asignaciones de ejemplo y fotos quedan en este navegador. No es un
+control de acceso del backend; no debe usarse con datos reales.
 
-Pladin devuelve al docente el tiempo que hoy invierte en administrar su planificación para que lo dedique a enseñar, y entrega a la institución una visión clara y trazable del cumplimiento académico.
+En **Administración → Gestión de usuarios**, el administrador registra al
+profesor o supervisor, con teléfono en formato internacional y consentimiento
+opcional. En **Contactos para avisos por WhatsApp** puede vincular la cuenta
+activa a un parcial y preparar `PLADIN_WHATSAPP_CONTACTS`; copiar ese JSON solo
+al entorno privado del backend. No activa el flujo ni envía mensajes.
+
+La importación permite elegir el parcial por nombre tras revisar el documento.
+El proxy local puede enviar la vista previa al webhook existente con
+`PLADIN_N8N_IMPORT_URL` y `PLADIN_N8N_IMPORT_KEY`; sin esos valores usa la vista
+previa de FastAPI. El archivo conserva el formato tabular existente; no detecta
+automáticamente un nombre de parcial dentro de Word o Excel.
+
+Dictado: solo se habilita con procesamiento local del navegador. Las fotos se
+guardan bajo el perfil de demostración y no se mandan a una IA. Las páginas
+previas de asistente, inclusión y notificaciones conservan los límites de su
+prototipo. EduToolsEC se consultó como referencia, no se copió código.

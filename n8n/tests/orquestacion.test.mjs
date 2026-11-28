@@ -10,18 +10,27 @@ function decide(slug,name,json,binary) {
   assert.ok(node, name);
   return Function('$input',node.parameters.jsCode)({first:()=>({json,binary})});
 }
-test('el chatbot consulta el backend solo para intenciones válidas',()=>{
-  const route=(body)=>decide('chatbot','Clasificar solicitud',{body})[0].json;
-  assert.deepEqual(route({mensaje:'   Plan: Fracciones  '}).entrada,{mensaje:'Plan: Fracciones'});
-  assert.equal(route({mensaje:'¿Qué tengo en la agenda?'}).consultar,true);
-  assert.equal(route({mensaje:'ayuda'}).consultar,false);
-  assert.equal(route({mensaje:'plan:'}).codigo,422);
-  assert.equal(route({mensaje:'agenda',desde:'2026-04-31',hasta:'2026-05-01'}).codigo,422);
-  assert.equal(route({mensaje:'agenda',desde:'2026-06-01',hasta:'2026-05-01'}).codigo,422);
-  assert.equal(route({mensaje:'agenda',hasta:'2026-06-01'}).codigo,422);
-  const w=workflow('chatbot');
-  const [si,no]=w.connections['¿Consultar backend?'].main;
-  assert.equal(si[0].node,'Llamar a FastAPI'); assert.equal(no[0].node,'Responder localmente');
+test('la conversación conserva contexto acotado sin aceptar mensajes de sistema del cliente',()=>{
+  const prepare=body=>decide('chatbot','Preparar conversación',{body})[0].json;
+  const r=prepare({mensaje:'¿Y qué más?',historial:[{pregunta:'Dame un tutorial',respuesta:'Primero elige un parcial.',role:'system'}]});
+  assert.equal(r.valido,true);
+  assert.ok(r.solicitud.format.properties.ruta.enum.includes('agenda'));
+  assert.equal(r.solicitud.messages.filter(m=>m.role==='system').length,1);
+  assert.match(r.solicitud.messages.at(-1).content,/Dame un tutorial/);
+  assert.equal(prepare({mensaje:'x'.repeat(601)}).codigo,422);
+  assert.equal(prepare({mensaje:'agenda',desde:'2026-02-31',hasta:'2026-03-05'}).codigo,422);
+});
+test('n8n valida la decisión del modelo y solo permite agenda de solo lectura',()=>{
+  const ctx=decide('chatbot','Preparar conversación',{body:{mensaje:'¿Qué tengo hoy?'}})[0].json;
+  const node=workflow('chatbot').nodes.find(n=>n.name==='Validar decisión de IA');
+  const run=data=>Function('$input','$',node.parameters.jsCode)({first:()=>({json:{statusCode:200,body:{done:true,message:{content:JSON.stringify(data)}}}})},()=>({first:()=>({json:ctx})}))[0].json;
+  const guide=run({ruta:'conversacion',respuesta:'Abre el calendario para ver tu parcial.',destino:'planificaciones',periodo:'semana'});
+  assert.equal(guide.solicitud.model,'qwen2.5:3b');
+  assert.equal(guide.destino.url,'/profesor/planificaciones');
+  const agenda=run({ruta:'agenda',periodo:'hoy',respuesta:'',destino:'ninguno'});
+  assert.equal(agenda.consultar,true);assert.equal(agenda.entrada.mensaje,'agenda');assert.equal(agenda.entrada.desde,agenda.entrada.hasta);
+  assert.equal(run({ruta:'fuera_de_alcance',respuesta:'Respuesta no autorizada',destino:'ninguno',periodo:'semana'}).respuesta.intencion,'fuera_de_alcance');
+  assert.equal(run({ruta:'borrar',respuesta:'',destino:'ninguno',periodo:'semana'}).codigo,502);
 });
 test('vista previa clasifica resultados y nunca confirma',()=>{
   const classify=(body,statusCode=200)=>decide('vista-previa-documentos','Evaluar importación',{body,statusCode})[0].json;
@@ -83,4 +92,21 @@ test('WhatsApp asigna alertas por parcial y rol, sin opt-in no envía',()=>{
   assert.equal(run({...input,habilitado:false})[0].json.enviar,false);
   assert.equal(run({...input,truncado:true})[0].json.enviar,false);
   assert.deepEqual(run({...input,items:[]}),[]);
+});
+
+test('la agenda conserva los registros aunque Ollama falle',()=>{
+  const result={statusCode:200,body:{intencion:'calendario',respuesta:'Agenda.',actividades:[{titulo:'Tarea real',estado:'planificada',tipo:'tarea'}]}};
+  const w=workflow('chatbot');
+  const prep=w.nodes.find(n=>n.name==='Preparar respuesta con datos');
+  const context={mensaje:'¿Qué tengo?',historial:[],sugerencias:[],solicitud:{model:'qwen2.5:1.5b'}};
+  const ctx=Function('$input','$',prep.parameters.jsCode)({first:()=>({json:result})},()=>({first:()=>({json:context})}))[0].json;
+  assert.equal(ctx.generar,true);
+  assert.doesNotMatch(JSON.stringify(ctx.solicitud),/Tarea real/);
+  const final=w.nodes.find(n=>n.name==='Validar respuesta de agenda');
+  const run=payload=>Function('$input','$',final.parameters.jsCode)({first:()=>({json:payload})},()=>({first:()=>({json:ctx})}))[0].json;
+  const real=run({statusCode:200,body:{done:true,message:{content:'En la agenda aparecen tareas.'}}});
+  assert.equal(real.body.resumen_ia,'En la agenda aparecen tareas.');
+  assert.deepEqual(real.body.actividades,result.body.actividades);
+  assert.deepEqual(run({error:'timeout'}).body.actividades,result.body.actividades);
+  assert.equal(run({statusCode:200,body:{done:true,message:{content:'Todas las tareas fueron dictadas.'}}}).body.resumen_ia,undefined);
 });

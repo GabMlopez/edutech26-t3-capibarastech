@@ -1,14 +1,16 @@
 import { InclusionAdjustment } from '@/types/inclusion';
-import { mockInclusionAdjustments } from '@/mocks/inclusion';
-
-let inclusionStore: InclusionAdjustment[] = [...mockInclusionAdjustments];
+import { current } from '@/auth/demo';
+const storageKey=()=>{const u=current();if(!u||u.role!=='profesor'||u.provisional)throw Error('Acceso no autorizado.');return `pladin.inclusion.${u.id}`;};
+const read = ():InclusionAdjustment[]=>JSON.parse(localStorage.getItem(storageKey())??'[]');
+const write = (rows:InclusionAdjustment[])=>localStorage.setItem(storageKey(),JSON.stringify(rows));
 
 export const inclusionService = {
   async getAll(): Promise<InclusionAdjustment[]> {
-    return Promise.resolve([...inclusionStore]);
+    return Promise.resolve(read());
   },
 
   async toggleApplied(id: string): Promise<InclusionAdjustment> {
+    const inclusionStore=read();
     const index = inclusionStore.findIndex(a => a.id === id);
     if (index === -1) throw new Error('Ajuste de inclusión no encontrado');
     const updated = {
@@ -16,6 +18,7 @@ export const inclusionService = {
       applied: !inclusionStore[index].applied,
     };
     inclusionStore[index] = updated;
+    write(inclusionStore);
     return Promise.resolve(updated);
   },
 
@@ -25,7 +28,7 @@ export const inclusionService = {
       id: `inc-${Date.now()}`,
       createdAt: new Date().toISOString().replace('T', ' ').substring(0, 16),
     };
-    inclusionStore = [newAdjustment, ...inclusionStore];
+    write([newAdjustment, ...read()]);
     return Promise.resolve(newAdjustment);
   },
 };

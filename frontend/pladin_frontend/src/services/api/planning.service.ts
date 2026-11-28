@@ -1,50 +1,16 @@
-import { SubjectPlanning, PartialConfig } from '@/types/planning';
-import { mockSubjectPlanningFisica, mockPartialConfigs } from '@/mocks/planning';
-
-let planningStore: SubjectPlanning = { ...mockSubjectPlanningFisica };
-let partialsStore: PartialConfig[] = [...mockPartialConfigs];
-
+import type { PartialConfig } from '@/types/planning';
+import { api } from './client';
+export interface ApiPartial { id: number; nombre: string; fecha_inicio: string; fecha_fin: string }
+export interface ApiWeek { id: number; parcial_id: number; numero: number; fecha_inicio: string; fecha_fin: string }
+export const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 export const planningService = {
   async getPartials(): Promise<PartialConfig[]> {
-    return Promise.resolve([...partialsStore]);
+    const data = await api<ApiPartial[]>('/api/v1/parciales');
+    const today = localDate();
+    return data.map((p,i)=>({id:String(p.id),name:p.nombre,order:i+1,startDate:p.fecha_inicio,endDate:p.fecha_fin,isCurrent:p.fecha_inicio<=today&&p.fecha_fin>=today}));
   },
-
-  async getPlanning(subjectId?: string, courseId?: string, partialId?: string): Promise<SubjectPlanning> {
-    // For now returning our comprehensive physics planning
-    return Promise.resolve({ ...planningStore });
+  createPartial(nombre:string, fecha_inicio:string, fecha_fin:string) {
+    return api<ApiPartial>('/api/v1/parciales',{method:'POST',body:JSON.stringify({nombre,fecha_inicio,fecha_fin})});
   },
-
-  async addTopic(weekNumber: number, title: string, unit: string, description: string) {
-    const newTopic = {
-      id: `top-${Date.now()}`,
-      title,
-      description,
-      unit,
-      weekNumber,
-      status: 'Pendiente' as const,
-      activities: [],
-    };
-    const week = planningStore.weeks.find(w => w.academicWeekNumber === weekNumber);
-    if (week) {
-      week.topics.push(newTopic);
-    }
-    return Promise.resolve(newTopic);
-  },
-
-  async importPlanningFromTemplate(file: File, options?: { replaceExisting?: boolean }): Promise<{
-    importedWeeks: number;
-    importedTopics: number;
-    importedActivities: number;
-  }> {
-    // Simulated parse and import
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        resolve({
-          importedWeeks: 6,
-          importedTopics: 12,
-          importedActivities: 28,
-        });
-      }, 700);
-    });
-  },
+  getWeeks(id:string) {return api<ApiWeek[]>(`/api/v1/parciales/${encodeURIComponent(id)}/semanas`);},
 };

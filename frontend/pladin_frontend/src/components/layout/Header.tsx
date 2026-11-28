@@ -1,7 +1,8 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Icon } from '@/components/common/Icon';
-import { mockCurrentUser } from '@/mocks/user';
+import { useSession } from '@/auth/session';
+import { roleLabels } from '@/auth/demo';
 
 interface HeaderProps {
   onToggleSidebar: () => void;
@@ -22,6 +23,7 @@ const sectionTitles: Record<string, string> = {
 
 export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, unreadCount }) => {
   const location = useLocation();
+  const {user,logout}=useSession();
   const currentTitle = sectionTitles[location.pathname] || 'Espacio docente';
 
   return (
@@ -41,7 +43,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, unreadCount }) 
         <div className="flex items-center gap-2 text-xs text-[#87928c]">
           <span className="font-semibold text-[#26342e]">{currentTitle}</span>
           <span className="hidden sm:inline">/</span>
-          <span className="hidden sm:inline">Periodo lectivo {mockCurrentUser.academicYear}</span>
+          <span className="hidden sm:inline">Espacio académico</span>
         </div>
       </div>
 
@@ -61,8 +63,9 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, unreadCount }) 
           )}
         </Link>
         <span className="hidden text-xs text-[#829087] sm:inline">
-          {mockCurrentUser.institutionName}
+          {user?.name} · {user && roleLabels[user.role]}
         </span>
+        <Link to="/perfil" className="underline">Mi perfil</Link><button onClick={logout} className="underline">Cerrar sesión</button>
       </div>
     </header>
   );

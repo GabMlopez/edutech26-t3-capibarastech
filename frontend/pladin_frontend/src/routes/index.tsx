@@ -10,14 +10,26 @@ import { InclusionPage } from '@/pages/profesor/InclusionPage';
 import { ReplanningPage } from '@/pages/profesor/ReplanningPage';
 import { AIAssistantPage } from '@/pages/profesor/AIAssistantPage';
 import { NotificationsPage } from '@/pages/profesor/NotificationsPage';
-import { SupervisorPlaceholderPage } from '@/pages/supervisor/SupervisorPlaceholderPage';
-import { AdministratorPlaceholderPage } from '@/pages/administrator/AdministratorPlaceholderPage';
+import { SessionProvider } from '@/auth/session';
+import { Entrance, Login, Password, Profile, Protected, Recover } from '@/auth/AccessPages';
+import { InstitutionPanel } from '@/pages/institucion/InstitutionPanel';
 
 export const AppRoutes: React.FC = () => {
   return (
-    <Routes>
+    <SessionProvider><Routes>
       {/* Root redirect */}
-      <Route path="/" element={<Navigate to="/profesor/planificaciones" replace />} />
+      <Route path="/" element={<Entrance/>} />
+      <Route path="/login" element={<Login/>}/><Route path="/recuperar-clave" element={<Recover/>}/>
+      <Route path="/cambiar-clave" element={<Password/>}/><Route path="/perfil" element={<Profile/>}/>
+      <Route element={<Protected role="administrador"/>}>
+        <Route path="/admin/dashboard" element={<InstitutionPanel/>}/>
+        <Route path="/administrador/*" element={<Navigate to="/admin/dashboard" replace/>}/>
+      </Route>
+      <Route element={<Protected role="supervisor"/>}>
+        <Route path="/supervisor/dashboard" element={<InstitutionPanel/>}/>
+        <Route path="/supervisor" element={<Navigate to="/supervisor/dashboard" replace/>}/>
+      </Route>
+      <Route element={<Protected role="profesor"/>}>
 
       {/* Professor Area */}
       <Route path="/profesor" element={<ProfessorLayout />}>
@@ -51,12 +63,10 @@ export const AppRoutes: React.FC = () => {
         <Route path="calendario" element={<Navigate to="/profesor/planificaciones" replace />} />
       </Route>
 
-      {/* Placeholders for Future Roles */}
-      <Route path="/supervisor/*" element={<SupervisorPlaceholderPage />} />
-      <Route path="/administrador/*" element={<AdministratorPlaceholderPage />} />
+      </Route>
 
       {/* Fallback */}
-      <Route path="*" element={<Navigate to="/profesor/planificaciones" replace />} />
-    </Routes>
+      <Route path="*" element={<Entrance/>} />
+    </Routes></SessionProvider>
   );
 };

@@ -203,3 +203,42 @@ def test_whatsapp_reservation_needs_consent_and_is_unique(tmp_path, monkeypatch)
         ).json() == {"reservado": False}
         assert c.post(url + "/reservar", json=data).json() == {"reservado": True}
         assert c.post(url + "/reservar", json=data).json() == {"reservado": False}
+
+
+def test_apply_replan_persists_and_rejects_stale(tmp_path):
+    with TestClient(create_app(db_path=tmp_path / "apply.db", api_key="fixture")) as c:
+        c.headers["X-API-Key"] = "fixture"
+        base = "/api/v1"
+        part = c.post(
+            base + "/parciales",
+            json={
+                "nombre": "P",
+                "fecha_inicio": "2026-03-02",
+                "fecha_fin": "2026-03-15",
+            },
+        ).json()
+        weeks = c.get(base + f"/parciales/{part['id']}/semanas").json()
+        act = c.post(
+            base + "/actividades",
+            json={
+                "semana_id": weeks[0]["id"],
+                "titulo": "Caso",
+                "tipo": "clase",
+                "fecha": "2026-03-05",
+            },
+        ).json()
+        change = {
+            "actividad_id": act["id"],
+            "semana_id": weeks[0]["id"],
+            "fecha": "2026-03-06",
+        }
+        body = {
+            "parcial_id": part["id"],
+            "fecha_no_laborable": "2026-03-05",
+            "cambios": [change],
+        }
+        url = base + "/automatizacion/replanificar/aplicar"
+        assert c.post(url, json=body).status_code == 200
+        saved = c.get(base + f"/actividades/{act['id']}").json()
+        assert saved["fecha"] == "2026-03-06" and saved["estado"] == "reprogramada"
+        assert c.post(url, json=body).status_code == 409
