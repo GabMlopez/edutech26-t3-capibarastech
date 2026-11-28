@@ -108,10 +108,10 @@ def test_actividad_campos_default_y_update(client, semana):
 
 def test_importar_campos_nuevos(client, semana):
     sid = semana["id"]
-    r = client.post(
-        "/api/v1/actividades/importar",
-        json={"actividades": [actividad(sid, tema="Importado", ajuste_inclusion=True)]},
-    )
+    payload = {"actividades": [actividad(sid, tema="Importado", ajuste_inclusion=True)]}
+    assert client.post("/api/v1/actividades/importar", json=payload).status_code == 422
+    assert client.get("/api/v1/actividades").json()["total"] == 0
+    r = client.post("/api/v1/actividades/importar", json={**payload, "confirmar": True})
     assert r.status_code == 201
     got = client.get("/api/v1/actividades").json()["items"][0]
     assert got["tema"] == "Importado"
@@ -285,6 +285,10 @@ def test_replan_apply_confirmation(client, parcial):
             }
         ],
     }
+    assert client.post(
+        "/api/v1/automatizacion/replanificar/aplicar", json=body
+    ).status_code == 422
+    assert client.get(f"/api/v1/actividades/{act['id']}").json()["fecha"] == "2026-03-05"
     r = client.post(
         "/api/v1/automatizacion/replanificar/aplicar", json={**body, "confirmar": False}
     )

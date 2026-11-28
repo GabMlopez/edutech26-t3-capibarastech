@@ -389,7 +389,7 @@ class CambioReplanificacion(BaseModel):
 
 class ConfirmarReplanificacion(Replan):
     cambios: list[CambioReplanificacion] = Field(min_length=1, max_length=500)
-    confirmar: bool | None = None
+    confirmar: bool = False
     justificacion: str | None = Field(default=None, max_length=2000)
     motivo: str | None = Field(default=None, max_length=2000)
     justificacion_atraso: str | None = Field(default=None, max_length=2000)
@@ -397,7 +397,7 @@ class ConfirmarReplanificacion(Replan):
 
 @router.post("/replanificar/aplicar")
 def aplicar_replanificacion(body: ConfirmarReplanificacion, request: Request):
-    if body.confirmar is False:
+    if not body.confirmar:
         raise HTTPException(status_code=422, detail="confirmación requerida")
     origen = body.fecha_no_laborable.isoformat()
     reason = body.justificacion or body.motivo or body.justificacion_atraso or ""

@@ -167,12 +167,10 @@ class TemaOut(BaseModel):
 
 
 class ImportRequest(BaseModel):
-    """Carga masiva. El payload JSON explícito con la lista completa es la
-    confirmación; ``confirmar: false`` rechaza la importación. Estrategia de
-    duplicados sin definir (documentar más adelante)."""
+    """Carga masiva: requiere aprobación explícita del profesor."""
 
     actividades: list[ActividadCreate] = Field(min_length=1, max_length=MAX_IMPORT)
-    confirmar: bool | None = None
+    confirmar: bool = False
 
 
 # --------------------------------------------------------------- conexión ---
@@ -625,7 +623,7 @@ def importar_actividades(body: ImportRequest, request: Request) -> dict:
 
     Sin estrategia de duplicados aún (ambigüedad a documentar más adelante).
     """
-    if body.confirmar is False:
+    if not body.confirmar:
         raise HTTPException(status_code=422, detail="confirmación requerida")
     conn = _db(request)
     try:
