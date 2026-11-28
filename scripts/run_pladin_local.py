@@ -153,7 +153,7 @@ def seed(api, key):
                 "aula": "Aula de práctica",
             }
         )
-    request(base + "/actividades/importar", key, {"actividades": batch})
+    request(base + "/actividades/importar", key, {"actividades": batch, "confirmar": True})
     print(
         f"Parcial sintético guardado en SQLite: {partial['id']}; fecha para replanificar: {affected}",
         flush=True,

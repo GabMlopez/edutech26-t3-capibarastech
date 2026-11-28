@@ -58,3 +58,30 @@ def test_missing_model_fails_with_actionable_error(monkeypatch):
     monkeypatch.setattr(launcher, "urlopen", lambda *_args, **_kwargs: Response())
     with pytest.raises(RuntimeError, match="qwen2.5:3b"):
         launcher.ensure_ollama()
+
+
+def test_optional_seed_confirms_import(monkeypatch):
+    from datetime import date, timedelta
+
+    today = date.today()
+    writes = []
+
+    def fake_request(url, key=None, payload=None):
+        if url.endswith("/parciales") and payload is None:
+            return []
+        if url.endswith("/parciales"):
+            return {"id": 1}
+        if url.endswith("/semanas"):
+            return [{"id": 2, "fecha_inicio": (today - timedelta(days=10)).isoformat(),
+                     "fecha_fin": (today + timedelta(days=30)).isoformat()}]
+        if url.endswith("/actividades/importar"):
+            assert payload is not None
+            writes.append(payload)
+            return {"creadas": len(payload["actividades"])}
+        raise AssertionError(url)
+
+    monkeypatch.setattr(launcher, "request", fake_request)
+    launcher.seed("http://127.0.0.1:8000", "fixture-key")
+    assert len(writes) == 1
+    assert writes[0]["confirmar"] is True
+    assert len(writes[0]["actividades"]) == 4
