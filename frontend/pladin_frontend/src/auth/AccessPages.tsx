@@ -1,11 +1,12 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
+import pladinTexto from '@/assets/plandi_texto.png';
 import { Link, Navigate, Outlet, useNavigate } from 'react-router-dom';
 import type {UserRole} from '@/types/user';
 import { authService, dashboards, demoEmails, demoPassword, roleLabels } from './demo';
 import { useSession } from './session';
 const field='mt-1 block w-full rounded border border-[#d4ddd4] bg-white p-2.5 text-sm';
 const primary='rounded bg-[#176b5d] px-4 py-2.5 font-semibold text-white disabled:opacity-50';
-function Frame({title,children}:{title:string;children:ReactNode}){return <main className="min-h-screen bg-[#f4f5f1] px-5 py-12 text-[#202b28]"><section className="mx-auto max-w-md border border-[#dce2da] bg-[#fbfcf9] p-8"><div className="mb-5 text-3xl font-bold text-[#176b5d]">pladin.</div><h1 className="text-xl font-semibold">{title}</h1>{children}</section></main>;}
+function Frame({title,children}:{title:string;children:ReactNode}){return <main className="min-h-screen bg-[#f4f5f1] px-5 py-12 text-[#202b28]"><section className="mx-auto max-w-md border border-[#dce2da] bg-[#fbfcf9] p-8"><div className="mb-5"><img src={pladinTexto} alt="Pladin · Gestión académica" className="h-auto w-[130px] max-w-full object-contain" /></div><h1 className="text-xl font-semibold">{title}</h1>{children}</section></main>;}
 export function Entrance(){const {user}=useSession();return <Navigate replace to={user?(user.provisional?'/cambiar-clave':dashboards[user.role]):'/login'}/>;}
 export function Protected({role}:{role:UserRole}){const {user}=useSession();if(!user||user.provisional||user.role!==role)return <Entrance/>;return <Outlet/>;}
 export function Login(){
