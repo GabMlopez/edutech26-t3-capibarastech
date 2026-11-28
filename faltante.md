@@ -1,0 +1,13 @@
+# Alta
+1. prompt general, se necesita tiempo inicio, tiempo fin y el tema para generar las actividades y automatización de actividades de una semana/tema con funcion speech to text para llenar el formulario de actividad nueva
+2. en ajustes de inclusión no es una pagina completa, solo es un switch accionado por el profesor durante la carga de actividades o su modificación pero este atributo, sera utilizado para el reporte de actividades adaptables al Documento Individual de Adaptaciones Curriculares, y puede usar el modulo speech to text para facilitar este proceso y puede detectarse durante la creaci'on de la actividad
+3. Generar una pantalla de evidencias de seguimiento al silabo, accesible del menu lateral, tendra las actividades sin documentar en un lista reutilizando el formato existente en evidencias de clase manteniendo el filtro por asignatura del profesor, seguira mostrando la contabilización de la actividades documentadas, no documentadas, tendra un seleccionador de las actividad sin evidencia principal, permitira a traves de un speech to text para añadir la descripción, si es que no se detallo en la actividad y carga de una imagen/pdf/word para pasar a documentado, contara a su vez con un boton de generar reporte de actividades dentro de esta pagina y se podra mostrar por filtros de documentado, no documentado, comparando con los temas del parcial para tener evidencia del seguimiento
+4. Eliminar la pantalla actividades, la  lista de actividades debe estar en la parte baja de vista detallada, reutilizar la tabla con la lista de actividades y sus filtros 
+5. eliminar la pantalla de replanificar, pero el bot de n8n debe encargarse, a partir de la informaci'on del calendario de festividades en ecuador y que permita actualizar y tomar en cuenta durante la planificaci'on de actividades una semana antes del evento, 3 dias antes con una notificaci'on en el sistema visible para el profesor
+
+6. para mejor visualizaci'on, las actividades que fueron replaneadas por algun atraso, por eventualidades fuera del calendario justificadas por el profesor, la actividad se mantiene, se ve rojo en el visualizador y se reprograma automaticamente validado por el profesor antes del guardado
+# Baja
+1. al inicializar debe estar la vista detallada y el boton para la vista mensaual es la secundaria
+2. mover el control de calendario a la parte superior izquierda del calendario
+3. el boton de evidencias debe estar en vista detallada y esta en las cards de actividades para cargar con mayor facilidad la evidencia
+4. Modificar el porcentaje de completitud por un x/y de los temas ya completados sobre los temas totales para una mejor visualizacion
