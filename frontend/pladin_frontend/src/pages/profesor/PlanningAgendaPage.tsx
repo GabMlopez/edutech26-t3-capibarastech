@@ -1,3 +1,5 @@
+import { localDate } from '@/services/api/planning.service';
+import { apiError } from '@/services/api/client';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useOutletContext, Link } from 'react-router-dom';
 import { Icon } from '@/components/common/Icon';
@@ -18,35 +20,15 @@ export const PlanningAgendaPage: React.FC = () => {
   const [editingActivity, setEditingActivity] = useState<Activity | null>(null);
 
   useEffect(() => {
-    activitiesService.getAll().then(setActivities);
-  }, [refreshActivitiesKey]);
+    activitiesService.getAll().then(setActivities).catch(e => setNotice(apiError(e), 'warning'));
+  }, [refreshActivitiesKey, setNotice]);
 
-  // Week days definition matching prototype
-  const weekdaysCurrent = [
-    { d: 26, n: 'Jue', fullDate: '2026-11-26' },
-    { d: 27, n: 'Vie', fullDate: '2026-11-27' },
-    { d: 28, n: 'Sáb', fullDate: '2026-11-28' },
-    { d: 29, n: 'Dom', fullDate: '2026-11-29' },
-    { d: 30, n: 'Lun', fullDate: '2026-11-30' },
-  ];
-
-  const weekdaysNext = [
-    { d: 1, n: 'Mar', fullDate: '2026-12-01' },
-    { d: 2, n: 'Mié', fullDate: '2026-12-02' },
-    { d: 3, n: 'Jue', fullDate: '2026-12-03' },
-    { d: 4, n: 'Vie', fullDate: '2026-12-04' },
-    { d: 5, n: 'Sáb', fullDate: '2026-12-05' },
-  ];
-
-  const weekdaysPrev = [
-    { d: 21, n: 'Sáb', fullDate: '2026-11-21' },
-    { d: 22, n: 'Dom', fullDate: '2026-11-22' },
-    { d: 23, n: 'Lun', fullDate: '2026-11-23' },
-    { d: 24, n: 'Mar', fullDate: '2026-11-24' },
-    { d: 25, n: 'Mié', fullDate: '2026-11-25' },
-  ];
-
-  const days = weekOffset === 0 ? weekdaysCurrent : weekOffset === 1 ? weekdaysNext : weekdaysPrev;
+  const start=new Date();
+  start.setDate(start.getDate()-(start.getDay()+6)%7+weekOffset*7);
+  const days=Array.from({length:7},(_,i)=>{
+    const day=new Date(start); day.setDate(day.getDate()+i);
+    return {d:day.getDate(),n:day.toLocaleDateString('es-EC',{weekday:'short'}),fullDate:localDate(day)};
+  });
 
   const visibleActivities = useMemo(() => {
     return activities.filter(
@@ -55,7 +37,8 @@ export const PlanningAgendaPage: React.FC = () => {
   }, [activities, subjectFilter]);
 
   const handleStatusChange = async (id: string, newStatus: ActivityStatus) => {
-    const updated = await activitiesService.updateStatus(id, newStatus);
+    const updated = await activitiesService.updateStatus(id, newStatus).catch(e => {setNotice(apiError(e), 'warning'); return null;});
+    if (!updated) return;
     setActivities(prev => prev.map(a => (a.id === id ? updated : a)));
     if (selectedActivity && selectedActivity.id === id) {
       setSelectedActivity(updated);
@@ -64,7 +47,7 @@ export const PlanningAgendaPage: React.FC = () => {
   };
 
   const handleDeleteActivity = async (id: string) => {
-    await activitiesService.delete(id);
+    if (!await activitiesService.delete(id).catch(e => {setNotice(apiError(e), 'warning'); return false;})) return;
     setActivities(prev => prev.filter(a => a.id !== id));
     setNotice('La actividad fue eliminada de la agenda.');
   };
@@ -132,7 +115,7 @@ export const PlanningAgendaPage: React.FC = () => {
         <div>
           <div className="flex items-center gap-3">
             <h2 className="text-[17px] font-semibold tracking-[-.3px] text-[#1d2c25]">
-              Noviembre — Diciembre 2026
+              {days[0].fullDate} — {days[6].fullDate}
             </h2>
             <span className="rounded-sm bg-[#e5ebe4] px-2 py-1 text-[9px] font-semibold uppercase tracking-wider text-[#65766c]">
               Parcial 2 en curso
@@ -191,18 +174,18 @@ export const PlanningAgendaPage: React.FC = () => {
 
       {/* Weekly Grid */}
       <section className="mt-5 overflow-hidden border border-[#dce2da] bg-[#fbfcf9]">
-        <div className="grid grid-cols-5 border-b border-[#dce2da] bg-[#f0f3ee]">
+        <div className="grid grid-cols-7 border-b border-[#dce2da] bg-[#f0f3ee]">
           {days.map(d => (
             <div
               key={d.d}
-              className={`border-r border-[#dce2da] px-2 py-3 text-center last:border-r-0 ${d.d === 27 && weekOffset === 0 ? 'bg-[#e5eee7]' : ''
+              className={`border-r border-[#dce2da] px-2 py-3 text-center last:border-r-0 ${d.fullDate === localDate() ? 'bg-[#e5eee7]' : ''
                 }`}
             >
               <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#7c8981]">
                 {d.n}
               </p>
               <p
-                className={`mt-1 text-lg font-semibold ${d.d === 27 && weekOffset === 0 ? 'text-[#176b5d]' : 'text-[#293831]'
+                className={`mt-1 text-lg font-semibold ${d.fullDate === localDate() ? 'text-[#176b5d]' : 'text-[#293831]'
                   }`}
               >
                 {d.d}
@@ -211,14 +194,14 @@ export const PlanningAgendaPage: React.FC = () => {
           ))}
         </div>
 
-        <div className="grid min-h-[360px] grid-cols-5">
+        <div className="grid min-h-[360px] grid-cols-7">
           {days.map(d => {
             const dayItems = visibleActivities.filter(x => x.date === d.fullDate);
 
             return (
               <div
                 key={d.d}
-                className={`min-w-0 border-r border-[#e5e9e2] p-2 last:border-r-0 md:p-3 ${d.d === 27 && weekOffset === 0 ? 'bg-[#f7faf6]' : ''
+                className={`min-w-0 border-r border-[#e5e9e2] p-2 last:border-r-0 md:p-3 ${d.fullDate === localDate() ? 'bg-[#f7faf6]' : ''
                   }`}
               >
                 {dayItems.length ? (

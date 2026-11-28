@@ -1,3 +1,4 @@
+import { apiError } from '@/services/api/client';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { Icon } from '@/components/common/Icon';
@@ -23,8 +24,8 @@ export const ActivitiesPage: React.FC = () => {
   const [editingActivity, setEditingActivity] = useState<Activity | null>(null);
 
   useEffect(() => {
-    activitiesService.getAll().then(setActivities);
-  }, [refreshActivitiesKey]);
+    activitiesService.getAll().then(setActivities).catch(e => setNotice(apiError(e), 'warning'));
+  }, [refreshActivitiesKey, setNotice]);
 
   const filteredActivities = useMemo(() => {
     return activities.filter(a => {
@@ -52,7 +53,8 @@ export const ActivitiesPage: React.FC = () => {
   }, [activities, selectedSubject, selectedCourse, selectedType, selectedStatus, searchQuery]);
 
   const handleStatusChange = async (id: string, newStatus: ActivityStatus) => {
-    const updated = await activitiesService.updateStatus(id, newStatus);
+    const updated = await activitiesService.updateStatus(id, newStatus).catch(e => {setNotice(apiError(e), 'warning'); return null;});
+    if (!updated) return;
     setActivities(prev => prev.map(a => (a.id === id ? updated : a)));
     if (viewDetailActivity && viewDetailActivity.id === id) {
       setViewDetailActivity(updated);
@@ -61,7 +63,7 @@ export const ActivitiesPage: React.FC = () => {
   };
 
   const handleDelete = async (id: string) => {
-    await activitiesService.delete(id);
+    if (!await activitiesService.delete(id).catch(e => {setNotice(apiError(e), 'warning'); return false;})) return;
     setActivities(prev => prev.filter(a => a.id !== id));
     setNotice('Actividad eliminada.');
   };
@@ -154,6 +156,7 @@ export const ActivitiesPage: React.FC = () => {
             <option value="Lección">Lección</option>
             <option value="Prueba">Prueba</option>
             <option value="Examen">Examen</option>
+            <option value="Tutoría">Tutoría</option>
           </select>
 
           {/* Status Filter */}
@@ -164,7 +167,7 @@ export const ActivitiesPage: React.FC = () => {
           >
             <option value="Todas">Todos los estados</option>
             <option value="Programada">Programada</option>
-            <option value="En curso">En curso</option>
+            <option value="Reprogramada">Reprogramada</option>
             <option value="Completada">Completada</option>
             <option value="Atrasada">Atrasada</option>
             <option value="Cancelada">Cancelada</option>

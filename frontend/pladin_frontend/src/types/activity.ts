@@ -1,6 +1,6 @@
-export type ActivityType = 'Clase' | 'Deber' | 'Lección' | 'Prueba' | 'Examen' | 'Evaluación';
+export type ActivityType = 'Clase' | 'Deber' | 'Lección' | 'Prueba' | 'Examen' | 'Evaluación' | 'Tutoría';
 
-export type ActivityStatus = 'Programada' | 'En curso' | 'Completada' | 'Atrasada' | 'Cancelada';
+export type ActivityStatus = 'Programada' | 'En curso' | 'Completada' | 'Atrasada' | 'Cancelada' | 'Reprogramada';
 
 export interface Activity {
   id: string;

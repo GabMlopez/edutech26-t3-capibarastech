@@ -1,3 +1,4 @@
+import { apiError } from '@/services/api/client';
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { Icon } from '@/components/common/Icon';
@@ -7,7 +8,7 @@ import { ActivityFormModal } from '@/components/activities/ActivityFormModal';
 import { Activity, ActivityType, ActivityStatus } from '@/types/activity';
 import { PartialConfig } from '@/types/planning';
 import { activitiesService } from '@/services/api/activities.service';
-import { planningService } from '@/services/api/planning.service';
+import { localDate, planningService } from '@/services/api/planning.service';
 import { LayoutContextType } from '@/layouts/ProfessorLayout';
 
 export const PlanningPage: React.FC = () => {
@@ -16,46 +17,57 @@ export const PlanningPage: React.FC = () => {
 
   const [activities, setActivities] = useState<Activity[]>([]);
   const [partials, setPartials] = useState<PartialConfig[]>([]);
-  const [selectedPartialId, setSelectedPartialId] = useState<string>('parcial-2');
+  const [selectedPartialId, setSelectedPartialId] = useState('');
 
   // Month navigation (e.g. Noviembre 2026)
-  const [monthOffset, setMonthOffset] = useState(0); // 0 = Noviembre 2026, 1 = Diciembre 2026, -1 = Octubre 2026
+  const [monthOffset, setMonthOffset] = useState(0);
 
   // Filters
   const [subjectFilter, setSubjectFilter] = useState('Todas');
   const [typeFilter, setTypeFilter] = useState<ActivityType | 'Todas'>('Todas');
 
   // Selected date & detail modals
-  const [selectedDate, setSelectedDate] = useState('2026-11-27');
-  const [selectedDayNumber, setSelectedDayNumber] = useState(27);
+  const [selectedDate, setSelectedDate] = useState(localDate());
   const [selectedActivity, setSelectedActivity] = useState<Activity | null>(null);
   const [editingActivity, setEditingActivity] = useState<Activity | null>(null);
 
   useEffect(() => {
-    activitiesService.getAll().then(setActivities);
+    activitiesService.getAll().then(setActivities).catch(e => setNotice(apiError(e), 'warning'));
     planningService.getPartials().then(data => {
       setPartials(data);
-      const current = data.find(p => p.isCurrent);
-      if (current) setSelectedPartialId(current.id);
-    });
-  }, [refreshActivitiesKey]);
+      setSelectedPartialId(prev => data.some(p=>p.id===prev)?prev:(data.find(p=>p.isCurrent)?.id??data[0]?.id??''));
+    }).catch(e=>setNotice(apiError(e), 'warning'));
+  }, [refreshActivitiesKey, setNotice]);
 
-  // Month metadata
-  const currentMonthName =
-    monthOffset === 0
-      ? 'Noviembre 2026'
-      : monthOffset === 1
-        ? 'Diciembre 2026'
-        : 'Octubre 2026';
+  const today = new Date();
+  const month = new Date(today.getFullYear(), today.getMonth() + monthOffset, 1);
+  const currentMonthName = month.toLocaleDateString('es-EC',{month:'long',year:'numeric'});
+  const daysInMonth = new Date(month.getFullYear(),month.getMonth()+1,0).getDate();
+  const monthPrefix = localDate(month).slice(0,7);
+  const [partialError, setPartialError] = useState('');
+  const [creating, setCreating] = useState(false);
+  async function createPartial(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault(); const form=e.currentTarget; const fields=new FormData(form);
+    setCreating(true); setPartialError('');
+    try {
+      const p=await planningService.createPartial(String(fields.get('name')),String(fields.get('start')),String(fields.get('end')));
+      setPartials(await planningService.getPartials()); setSelectedPartialId(String(p.id)); form.reset();
+      const target = new Date(p.fecha_inicio+'T12:00:00');
+      setMonthOffset((target.getFullYear()-today.getFullYear())*12+target.getMonth()-today.getMonth());
+      setSelectedDate(p.fecha_inicio);
+    } catch(e) {setPartialError(apiError(e));} finally{setCreating(false);}
+  }
 
-  const daysInMonth = monthOffset === 0 ? 30 : 31;
-  const monthPrefix =
-    monthOffset === 0 ? '2026-11' : monthOffset === 1 ? '2026-12' : '2026-10';
-
+  const selectedPartial = partials.find(p=>p.id===selectedPartialId);
+  const valid = activities.filter(a=>a.partialId===selectedPartialId&&a.status!=='Cancelada');
+  const done=valid.filter(a=>a.status==='Completada').length;
+  const overdue=valid.filter(a=>a.status==='Atrasada').length;
+  const progress=valid.length?Math.round(100*done/valid.length):0;
   const monthDays = Array.from({ length: daysInMonth }, (_, i) => i + 1);
 
   // Filtered activities
   const filteredActivities = activities.filter(a => {
+    if(selectedPartialId && a.partialId!==selectedPartialId) return false;
     if (subjectFilter !== 'Todas' && a.subjectName !== subjectFilter) return false;
     if (typeFilter !== 'Todas' && a.type !== typeFilter) return false;
     return true;
@@ -75,11 +87,11 @@ export const PlanningPage: React.FC = () => {
     const dayStr = dayNum < 10 ? `0${dayNum}` : `${dayNum}`;
     const dateStr = `${monthPrefix}-${dayStr}`;
     setSelectedDate(dateStr);
-    setSelectedDayNumber(dayNum);
   };
 
   const handleStatusChange = async (id: string, newStatus: ActivityStatus) => {
-    const updated = await activitiesService.updateStatus(id, newStatus);
+    const updated = await activitiesService.updateStatus(id, newStatus).catch(e => {setNotice(apiError(e), 'warning'); return null;});
+    if (!updated) return;
     setActivities(prev => prev.map(a => (a.id === id ? updated : a)));
     if (selectedActivity && selectedActivity.id === id) {
       setSelectedActivity(updated);
@@ -88,7 +100,7 @@ export const PlanningPage: React.FC = () => {
   };
 
   const handleDeleteActivity = async (id: string) => {
-    await activitiesService.delete(id);
+    if (!await activitiesService.delete(id).catch(e => {setNotice(apiError(e), 'warning'); return false;})) return;
     setActivities(prev => prev.filter(a => a.id !== id));
     setNotice('La actividad fue eliminada.');
   };
@@ -155,7 +167,7 @@ export const PlanningPage: React.FC = () => {
               {currentMonthName}
             </h2>
             <span className="rounded-sm bg-[#e5ebe4] px-2 py-1 text-[10px] font-semibold uppercase text-[#65766c]">
-              Parcial 2 en curso
+              {selectedPartial?.name || 'Sin parcial seleccionado'}
             </span>
           </div>
 
@@ -209,10 +221,28 @@ export const PlanningPage: React.FC = () => {
             <option value="Lección">Lección</option>
             <option value="Prueba">Prueba</option>
             <option value="Examen">Examen</option>
+            <option value="Tutoría">Tutoría</option>
           </select>
         </div>
       </div>
 
+      <label className="mt-4 block text-xs">Parcial del calendario
+        <select className="ml-2 border bg-white p-2" value={selectedPartialId} onChange={e=>{
+          const p=partials.find(x=>x.id===e.target.value);
+          if(!p)return;
+          setSelectedPartialId(p.id);
+          const target=new Date(p.startDate+'T12:00:00');
+          setMonthOffset((target.getFullYear()-today.getFullYear())*12+target.getMonth()-today.getMonth());
+          setSelectedDate(p.startDate);
+        }}><option value="">Sin parciales</option>{partials.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>
+      </label>
+      <form onSubmit={createPartial} className="mt-4 flex flex-wrap items-end gap-2 border bg-white p-3 text-xs">
+        <label>Nombre del parcial <input name="name" required maxLength={200} className="block border p-2" /></label>
+        <label>Inicio <input name="start" type="date" required className="block border p-2" /></label>
+        <label>Fin <input name="end" type="date" required className="block border p-2" /></label>
+        <button disabled={creating} className="rounded bg-[#176b5d] p-2 text-white">Crear parcial</button>
+        {partialError && <span role="alert">{partialError}</span>}
+      </form>
       {/* Main Grid: Monthly Calendar + Day Agenda Detail */}
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.6fr_.9fr]">
         {/* Calendar Area */}
@@ -230,10 +260,12 @@ export const PlanningPage: React.FC = () => {
 
           {/* Days Grid */}
           <div className="grid grid-cols-7">
+            {Array.from({length:month.getDay()},(_,i)=><div key={`pad-${i}`} aria-hidden/>)}
             {monthDays.map(dayNum => {
               const dayActs = getActivitiesForDay(dayNum);
-              const isToday = dayNum === 27 && monthOffset === 0;
-              const isSelected = selectedDayNumber === dayNum;
+              const date = `${monthPrefix}-${String(dayNum).padStart(2,'0')}`;
+              const isToday = date === localDate(today);
+              const isSelected = selectedDate === date;
 
               return (
                 <div
@@ -317,7 +349,7 @@ export const PlanningPage: React.FC = () => {
                   Día seleccionado
                 </p>
                 <h3 className="mt-0.5 text-base font-semibold text-[#1d2c25]">
-                  {selectedDayNumber} de {currentMonthName.split(' ')[0]}
+                  {Number(selectedDate.slice(-2))} de {currentMonthName.split(' ')[0]}
                 </h3>
               </div>
               <button
@@ -384,10 +416,10 @@ export const PlanningPage: React.FC = () => {
         <div className="flex items-end justify-between border-b border-[#dce2da] pb-3">
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[.15em] text-[#87938b]">
-              Seguimiento del Parcial 2
+              Seguimiento: {selectedPartial?.name || 'sin parcial'}
             </p>
             <h2 className="mt-1 text-base font-semibold text-[#1d2c25]">
-              Cumplimiento del sílabo y cronograma
+              Avance de actividades
             </h2>
           </div>
           <Link
@@ -400,28 +432,28 @@ export const PlanningPage: React.FC = () => {
 
         <div className="mt-4 flex flex-wrap gap-x-10 gap-y-4">
           <div>
-            <p className="text-[25px] font-semibold tracking-tight text-[#1d2c25]">24</p>
+            <p className="text-[25px] font-semibold tracking-tight text-[#1d2c25]">{valid.length}</p>
             <p className="mt-1 text-[11px] text-[#7e8a82]">Actividades planificadas</p>
           </div>
           <div>
-            <p className="text-[25px] font-semibold tracking-tight text-[#39745f]">16</p>
+            <p className="text-[25px] font-semibold tracking-tight text-[#39745f]">{done}</p>
             <p className="mt-1 text-[11px] text-[#7e8a82]">Desarrolladas</p>
           </div>
           <div>
-            <p className="text-[25px] font-semibold tracking-tight text-[#a16d37]">6</p>
+            <p className="text-[25px] font-semibold tracking-tight text-[#a16d37]">{valid.length-done-overdue}</p>
             <p className="mt-1 text-[11px] text-[#7e8a82]">Pendientes</p>
           </div>
           <div>
-            <p className="text-[25px] font-semibold tracking-tight text-[#b95039]">2</p>
+            <p className="text-[25px] font-semibold tracking-tight text-[#b95039]">{overdue}</p>
             <p className="mt-1 text-[11px] text-[#7e8a82]">Atrasos identificados</p>
           </div>
         </div>
 
         <div className="mt-4 h-[5px] w-full bg-[#e3e8e1]">
-          <div className="h-full w-2/3 bg-[#43816d]" />
+          <div className="h-full bg-[#43816d]" style={{width:`${progress}%`}} />
         </div>
         <p className="mt-2 text-right text-[10px] text-[#7e8a82]">
-          67% de avance curricular del Parcial 2
+          {progress}% de actividades completadas
         </p>
       </section>
 

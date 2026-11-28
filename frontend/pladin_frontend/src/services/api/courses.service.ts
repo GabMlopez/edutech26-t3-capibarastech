@@ -1,7 +1,7 @@
 import { CourseParallel } from '@/types/course';
 import { mockCourses } from '@/mocks/courses';
 
-let coursesStore: CourseParallel[] = [...mockCourses];
+const coursesStore: CourseParallel[] = [...mockCourses];
 
 export const coursesService = {
   async getAll(): Promise<CourseParallel[]> {

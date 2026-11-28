@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { Header } from '@/components/layout/Header';
@@ -39,9 +39,9 @@ export const ProfessorLayout: React.FC = () => {
     notificationsService.getUnreadCount().then(setUnreadNotifications);
   }, [refreshKey]);
 
-  const showNotice = (message: string, type: 'info' | 'warning' | 'success' = 'info') => {
+  const showNotice = useCallback((message: string, type: 'info' | 'warning' | 'success' = 'info') => {
     setNoticeState({ message, type });
-  };
+  }, []);
 
   const handleToggleSidebar = () => {
     if (window.innerWidth < 768) {
@@ -58,9 +58,7 @@ export const ProfessorLayout: React.FC = () => {
   };
 
   const handleSaveDelayJustification = async (activityId: string, reason: string, justification: string) => {
-    await activitiesService.justifyDelay(activityId, reason, justification);
-    showNotice('Atraso justificado y registrado en el control de cumplimiento.', 'warning');
-    setRefreshKey(prev => prev + 1);
+    await activitiesService.justifyDelay(activityId, reason, justification).catch(e => showNotice(e.message, 'warning'));
   };
 
   const contextValue: LayoutContextType = {

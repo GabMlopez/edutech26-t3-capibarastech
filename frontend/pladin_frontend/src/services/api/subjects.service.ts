@@ -1,7 +1,7 @@
 import { Subject } from '@/types/subject';
 import { mockSubjects } from '@/mocks/subjects';
 
-let subjectsStore: Subject[] = [...mockSubjects];
+const subjectsStore: Subject[] = [...mockSubjects];
 
 export const subjectsService = {
   async getAll(): Promise<Subject[]> {
