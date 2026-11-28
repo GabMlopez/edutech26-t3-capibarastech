@@ -1,0 +1,132 @@
+{
+  "name": "Pladin - Vista previa de documentos",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "pladin-vista-previa",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "5f0eb5d4-c368-4aa3-9d43-74a01c5dc152",
+      "name": "Recibir archivo",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "e8f0ff79-f531-40b3-a055-0f9681658b17"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/api/v1/documentos/vista-previa",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "file"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "07f70f65-5fd6-4de3-8938-195dcc216d75",
+      "name": "Vista previa en FastAPI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const {statusCode, body} = $input.first().json;\nif (statusCode !== 200) return [{json:{statusCode,body}}];\nif (!Array.isArray(body?.activities) || !Array.isArray(body?.errors)) {\n  return [{json:{statusCode:502,body:{detail:'Respuesta de vista previa inválida'}}}];\n}\nconst validas = body.activities.length;\nconst errores = body.errors.length;\nconst decision = validas ? (errores ? 'corregir_filas' : 'lista_para_revision') : (errores ? 'sin_filas_validas' : 'sin_actividades');\nreturn [{json:{statusCode,body:{...body,decision,resumen:{validas,errores},guardado:false,\n  requiere_confirmacion:decision==='lista_para_revision'}}}];"
+      },
+      "id": "d698e6df-0d2b-44fe-ad71-4be26614cabd",
+      "name": "Evaluar importación",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}"
+        }
+      },
+      "id": "4210bf59-fc14-46d1-8b69-d3e316ec738e",
+      "name": "Responder al cliente",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        780,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Recibir archivo": {
+      "main": [
+        [
+          {
+            "node": "Vista previa en FastAPI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vista previa en FastAPI": {
+      "main": [
+        [
+          {
+            "node": "Evaluar importación",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluar importación": {
+      "main": [
+        [
+          {
+            "node": "Responder al cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false
+  }
+}

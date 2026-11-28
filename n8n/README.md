@@ -1,26 +1,36 @@
-# Automatizacion con n8n
+# Automatización con n8n
 
-> **STANDBY.** La automatización se configurará más tarde. Este directorio aún no contiene flujos (`*.json`).
+## Vista previa de documentos
 
-## Uso previsto
+`vista-previa-documentos.json` es un flujo inicial, sin credenciales y sin
+activar. Recibe un `.xlsx` o `.docx`, reenvía el binario a FastAPI y devuelve
+la vista previa sin guardar actividades. La importación final se confirma en
+un endpoint separado de FastAPI. Usa solo datos ficticios durante la prueba.
 
-| Flujo | Fase | Descripción |
-|---|---|---|
-| Recordatorios de actividades | 2 | Enviar recordatorios de clases, tareas, lecciones, pruebas y exámenes. |
-| Alertas preventivas por feriado | 2 | Avisar una semana antes y tres días antes para reorganizar la planificación. |
-| Alerta de atraso | 2 | Notificar al profesor y al supervisor cuando el cronograma se desvía. |
-| Webhook de IA | 2 | Disparar generación o reorganización de planes. |
-| Distribución de reportes | 3/4 | Enviar reportes de cumplimiento a supervisores y administradores. |
+1. Levanta FastAPI según `backend/README.md`.
+2. En el editor de n8n, abre el menú del flujo y elige **Import from File**.
+3. En **Recibir archivo**, configura una credencial **Header Auth** con nombre
+   de encabezado `X-Pladin-Webhook-Key` y un secreto exclusivo del webhook.
+4. En **Vista previa en FastAPI**, configura una segunda credencial **Header
+   Auth**, con nombre `X-API-Key` y el valor local de `PLADIN_API_KEY`.
+   La URL de ejemplo usa `127.0.0.1:8000` y sirve si ambos procesos corren en el
+   mismo host sin contenedores. Si n8n corre aislado, cambia la URL por una
+   dirección privada accesible desde ese entorno. No publiques la API con
+   solo la autenticación de servicio del prototipo.
+5. Pulsa **Listen for test event** y usa la URL de prueba del Webhook:
 
-## Convenciones (cuando se implemente)
+   ```bash
+   curl -i -H "X-Pladin-Webhook-Key: $PLADIN_WEBHOOK_KEY"      -F 'file=@plan.xlsx' 'http://localhost:5678/webhook-test/pladin-vista-previa'
+   ```
 
-- Un archivo JSON por flujo, con nombre descriptivo (`recordatorios.json`, `alerta-feriados.json`).
-- Las credenciales **no** se versionan: se configuran en n8n.
-- Los flujos consumen la API de Pladin mediante endpoints autenticados.
-- Documentar cada flujo con su disparador, nodos principales y destino.
+El campo multipart se llama `file`. El nodo HTTP reenvía ese campo con el
+mismo nombre y el flujo devuelve el código y el JSON de la API. Las opciones
+del flujo evitan guardar los datos de ejecuciones; no compartas capturas ni
+exportes secretos de credenciales. Si ambos servicios se despliegan separados,
+usa una red privada y HTTPS cuando corresponda. Publica el webhook solo tras
+verificar los casos 200, 401, 413 y 422 con datos ficticios.
 
-## Pendiente
+## Otros flujos
 
-- Definir si n8n será autohospedado o en la nube.
-- Definir endpoints de la API que consumirán los flujos.
-- Definir canales de notificación (push, correo, WhatsApp).
+Ver [Automatizaciones](automatizaciones.md) para chatbot, feriados, vista previa
+de replanificación, resumen diario de alertas y reporte operativo.

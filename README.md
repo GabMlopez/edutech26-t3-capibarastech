@@ -2,6 +2,13 @@
 
 **Pladin** (planea, diseña, instruye) es una plataforma web y móvil de planificación académica para colegios y escuelas. Permite a supervisores de área y profesores organizar el avance de una asignatura por parciales y semanas, registrar las actividades de cada clase (temas, deberes, lecciones, pruebas y exámenes), visualizarlas en un calendario con recordatorios y reorganizar el cronograma cuando ocurre un atraso o un feriado.
 
+## Prototipo backend
+
+Disponible el [backend FastAPI](backend/README.md) para parciales, calendario e
+importación de actividades. El [flujo n8n](n8n/README.md) conecta la carga de
+archivos con la vista previa; no guarda actividades. El resto de capacidades
+descritas abajo son el alcance del producto, no funciones terminadas.
+
 ## Problema que resuelve
 
 Los docentes dedican una parte importante de su tiempo a decidir y controlar *qué* deben dictar en cada clase, en lugar de concentrarse en *cómo* enseñar. La planificación suele estar dispersa en documentos Word o Excel, sin trazabilidad del avance, sin alertas por atrasos y sin una forma sencilla de reajustar el cronograma cuando se pierde una clase o se acerca un feriado. El resultado es un sílabo desactualizado, temas sin cubrir y poca visibilidad para la institución.
