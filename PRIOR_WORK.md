@@ -10,4 +10,4 @@ El proyecto **Pladin** se concibió y desarrolló íntegramente **dentro del hor
 
 ## Estado
 
-Fase 1: documentación inicial. No existe aún implementación de código en este repositorio.
+Al cierre de la fase de documentación inicial aún no había código de aplicación. Para el estado de implementación posterior, ver `backend/README.md`.

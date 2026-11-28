@@ -1,0 +1,343 @@
+{
+  "name": "Pladin - Notificaciones WhatsApp por rol",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 7,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "1a15a0ab-745a-4fb6-9236-aa27207f78a4",
+      "name": "Todos los días a las 07:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8000/api/v1/automatizacion/whatsapp/contexto",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "f6f6fb08-3c10-4a90-b57e-201610ea5ad7",
+      "name": "Leer alertas y destinatarios autorizados",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const c=$input.first().json;\nif (!Array.isArray(c.items)||!Array.isArray(c.contactos)||typeof c.fecha!=='string') throw new Error('Contexto WhatsApp inválido');\nconst recipients=new Map();\nfor (const target of c.contactos) {\n if (target?.consentimiento!==true || !/^\\+[1-9][0-9]{7,14}$/.test(target.telefono) || !Number.isSafeInteger(target.parcial_id) || !['docente','supervisor'].includes(target.rol)) continue;\n const phone=target.telefono;\n const entry=recipients.get(phone)??new Map();\n for (const a of c.items) {\n  if (!a || !['atraso','recordatorio','feriado'].includes(a.tipo)) continue;\n  if (a.tipo!=='feriado' && (a.parcial_id!==target.parcial_id || (a.tipo==='recordatorio'&&target.rol!=='docente'))) continue;\n  entry.set(JSON.stringify([a.tipo,a.id??null,a.fecha]),a.tipo);\n }\n if (entry.size) recipients.set(phone,entry);\n}\nreturn Array.from(recipients,([telefono,avisos])=>{\n const conteos={atrasos:0,feriados:0,recordatorios:0};\n for (const tipo of avisos.values()) conteos[{atraso:'atrasos',feriado:'feriados',recordatorio:'recordatorios'}[tipo]]++;\n return {json:{fecha:c.fecha,telefono,conteos,enviar:c.habilitado===true&&c.truncado===false}};\n});"
+      },
+      "id": "32add8f4-81e9-4b09-bfa3-0c6ce9245d4d",
+      "name": "Asignar avisos por rol",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e98bed01-8e32-49e3-b92c-a4eeb15575b5",
+              "leftValue": "={{ $json.enviar }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "61932748-7885-41e9-9774-98d59c1d2625",
+      "name": "¿Envío habilitado?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(({json:x})=>({json:{fecha:x.fecha,conteos:x.conteos,estado:'omitido'}}));"
+      },
+      "id": "832bd73f-2967-426c-85e2-60a42905ea2d",
+      "name": "Revisar sin enviar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        250
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/api/v1/automatizacion/whatsapp/reservar",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({fecha:$json.fecha,telefono:$json.telefono}) }}"
+      },
+      "id": "dfd8b654-8eb9-4ba3-9faf-12b2e415e2e8",
+      "name": "Reservar un aviso diario por contacto",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        -90
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "bc628111-b323-41f0-98a3-c60513d8e0d0",
+              "leftValue": "={{ $json.reservado === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fb8ea6a4-91a6-4089-8960-d27270473a39",
+      "name": "¿Reserva nueva?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        -90
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(()=>({json:{estado:'omitido_por_reserva'}}));"
+      },
+      "id": "825fe45f-6ac2-45fc-b456-cc9051915409",
+      "name": "Omitir aviso duplicado o no autorizado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const item = $('Asignar avisos por rol').item.json;\nreturn {json:{messaging_product:'whatsapp',to:item.telefono.slice(1),type:'template',template:{\n name:'pladin_alerta_diaria',language:{code:'es'},components:[{type:'body',parameters:[item.fecha,item.conteos.atrasos,item.conteos.feriados,item.conteos.recordatorios].map(value=>({type:'text',text:String(value)}))}]\n}}};"
+      },
+      "id": "6a626a11-3803-41a8-9e69-99efea6bdd87",
+      "name": "Preparar plantilla aprobada",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v27.0/0/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "a5139520-2403-4c24-b059-8ba08696e9d3",
+      "name": "Enviar plantilla por WhatsApp Cloud",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1680,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(({json:x})=>({json:{estado:x.statusCode>=200&&x.statusCode<300&&x.body?.messages?.[0]?.id?'aceptado_por_meta':'fallo_de_envio',codigo:x.statusCode}}));"
+      },
+      "id": "11df07f2-95ce-4e5d-b4d4-cb62ce456993",
+      "name": "Resumir aceptación o fallo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        -160
+      ]
+    }
+  ],
+  "connections": {
+    "Todos los días a las 07:00": {
+      "main": [
+        [
+          {
+            "node": "Leer alertas y destinatarios autorizados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer alertas y destinatarios autorizados": {
+      "main": [
+        [
+          {
+            "node": "Asignar avisos por rol",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Asignar avisos por rol": {
+      "main": [
+        [
+          {
+            "node": "¿Envío habilitado?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reservar un aviso diario por contacto": {
+      "main": [
+        [
+          {
+            "node": "¿Reserva nueva?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar plantilla aprobada": {
+      "main": [
+        [
+          {
+            "node": "Enviar plantilla por WhatsApp Cloud",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar plantilla por WhatsApp Cloud": {
+      "main": [
+        [
+          {
+            "node": "Resumir aceptación o fallo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Envío habilitado?": {
+      "main": [
+        [
+          {
+            "node": "Reservar un aviso diario por contacto",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Revisar sin enviar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Reserva nueva?": {
+      "main": [
+        [
+          {
+            "node": "Preparar plantilla aprobada",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Omitir aviso duplicado o no autorizado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Guayaquil",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false
+  }
+}

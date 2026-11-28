@@ -1,0 +1,125 @@
+{
+  "name": "Pladin - Reporte de avance operativo",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "pladin-reporte",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "8f032ca5-a066-4560-892f-2f849866f0ff",
+      "name": "Recibir solicitud",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "88008f58-32d9-43db-a774-4b4522449402"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/api/v1/automatizacion/reporte",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body || {}) }}"
+      },
+      "id": "66d4c7ee-e2af-4652-806f-2250be43a4a6",
+      "name": "Llamar a FastAPI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const {statusCode,body}=$input.first().json;\nif(statusCode!==200)return [{json:{statusCode,body}}];\nif(!Number.isInteger(body?.total)||body.total<0||!body.por_estado||typeof body.por_estado!=='object')return [{json:{statusCode:502,body:{detail:'Reporte inválido'}}}];\nconst labels={planificada:'Planificadas',reprogramada:'Reprogramadas',dictada:'Dictadas',cancelada:'Canceladas'};\nconst filas=Object.entries(labels).map(([key,estado])=>({estado,cantidad:body.por_estado[key]??0}));\nreturn [{json:{statusCode,body:{...body,origen:'n8n',filas}}}];"
+      },
+      "id": "87a26af6-7f22-4002-b611-2c4075fcf616",
+      "name": "Preparar reporte institucional",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}"
+        }
+      },
+      "id": "e37d8fef-4dbb-47db-b309-59cb561434f3",
+      "name": "Responder al cliente",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        760,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Recibir solicitud": {
+      "main": [
+        [
+          {
+            "node": "Llamar a FastAPI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Llamar a FastAPI": {
+      "main": [
+        [
+          {
+            "node": "Preparar reporte institucional",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar reporte institucional": {
+      "main": [
+        [
+          {
+            "node": "Responder al cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Guayaquil",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false
+  }
+}
