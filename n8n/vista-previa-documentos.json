@@ -58,6 +58,19 @@
     },
     {
       "parameters": {
+        "jsCode": "const {statusCode, body} = $input.first().json;\nif (statusCode !== 200) return [{json:{statusCode,body}}];\nif (!Array.isArray(body?.activities) || !Array.isArray(body?.errors)) {\n  return [{json:{statusCode:502,body:{detail:'Respuesta de vista previa inválida'}}}];\n}\nconst validas = body.activities.length;\nconst errores = body.errors.length;\nconst decision = validas ? (errores ? 'corregir_filas' : 'lista_para_revision') : (errores ? 'sin_filas_validas' : 'sin_actividades');\nreturn [{json:{statusCode,body:{...body,decision,resumen:{validas,errores},guardado:false,\n  requiere_confirmacion:decision==='lista_para_revision'}}}];"
+      },
+      "id": "d698e6df-0d2b-44fe-ad71-4be26614cabd",
+      "name": "Evaluar importación",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
         "respondWith": "json",
         "responseBody": "={{ $json.body }}",
         "options": {
@@ -69,7 +82,7 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.4,
       "position": [
-        520,
+        780,
         0
       ]
     }
@@ -87,6 +100,17 @@
       ]
     },
     "Vista previa en FastAPI": {
+      "main": [
+        [
+          {
+            "node": "Evaluar importación",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluar importación": {
       "main": [
         [
           {

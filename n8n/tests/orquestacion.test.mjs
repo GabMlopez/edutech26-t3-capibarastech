@@ -1,0 +1,55 @@
+import {readFileSync} from 'node:fs';
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+
+function workflow(slug) {
+  return JSON.parse(readFileSync(new URL(`../${slug}.json`,import.meta.url)));
+}
+function decide(slug,name,json,binary) {
+  const node = workflow(slug).nodes.find(n=>n.name===name);
+  assert.ok(node, name);
+  return Function('$input',node.parameters.jsCode)({first:()=>({json,binary})});
+}
+test('el chatbot consulta el backend solo para intenciones válidas',()=>{
+  const route=(body)=>decide('chatbot','Clasificar solicitud',{body})[0].json;
+  assert.deepEqual(route({mensaje:'   Plan: Fracciones  '}).entrada,{mensaje:'Plan: Fracciones'});
+  assert.equal(route({mensaje:'¿Qué tengo en la agenda?'}).consultar,true);
+  assert.equal(route({mensaje:'ayuda'}).consultar,false);
+  assert.equal(route({mensaje:'plan:'}).codigo,422);
+  assert.equal(route({mensaje:'agenda',desde:'2026-04-31',hasta:'2026-05-01'}).codigo,422);
+  assert.equal(route({mensaje:'agenda',desde:'2026-06-01',hasta:'2026-05-01'}).codigo,422);
+  assert.equal(route({mensaje:'agenda',hasta:'2026-06-01'}).codigo,422);
+  const w=workflow('chatbot');
+  const [si,no]=w.connections['¿Consultar backend?'].main;
+  assert.equal(si[0].node,'Llamar a FastAPI'); assert.equal(no[0].node,'Responder localmente');
+});
+test('vista previa clasifica resultados y nunca confirma',()=>{
+  const classify=(body,statusCode=200)=>decide('vista-previa-documentos','Evaluar importación',{body,statusCode})[0].json;
+  assert.equal(classify({activities:[{}],errors:[]}).body.decision,'lista_para_revision');
+  assert.equal(classify({activities:[{}],errors:[{}]}).body.decision,'corregir_filas');
+  assert.equal(classify({activities:[],errors:[]}).body.decision,'sin_actividades');
+  assert.equal(classify({activities:[],errors:[{}]}).body.decision,'sin_filas_validas');
+  assert.deepEqual(classify({detail:'invalido'},422),{body:{detail:'invalido'},statusCode:422});
+  assert.equal(classify({unexpected:true}).statusCode,502);
+});
+test('alertas se deduplican por audiencia y se ordenan por prioridad',()=>{
+  const digest=(items,truncado=false)=>decide('alertas','Preparar resúmenes',{items,fecha:'2026-03-02',truncado});
+  const feriado={tipo:'feriado',fecha:'2026-03-05',dias:3,nombre:'Feriado'};
+  const atraso={tipo:'atraso',id:1,fecha:'2026-03-01',titulo:'Repaso'};
+  const recordatorio={tipo:'recordatorio',id:2,fecha:'2026-03-02',titulo:'Clase'};
+  assert.deepEqual(digest([]),[]);
+  assert.deepEqual(digest([{}]),[]);
+  const [p,s]=digest([recordatorio,feriado,feriado,atraso],true).map(i=>i.json);
+  assert.equal(p.audiencia,'docente'); assert.equal(s.audiencia,'supervisor');
+  assert.deepEqual(p.items.map(x=>x.tipo),['atraso','feriado','recordatorio']);
+  assert.deepEqual(s.items.map(x=>x.tipo),['atraso','feriado']);
+  assert.equal(s.truncado,true);
+});
+test('replanificación no aplica cambios y distingue excepciones',()=>{
+  const review=(body)=>decide('replanificar','Preparar revisión',{statusCode:200,body})[0].json.body;
+  const propuesta={id:1,semana_id:2,fecha_propuesta:'2026-03-05'};
+  assert.deepEqual(review({propuestas:[propuesta],sin_cupo:[],aplicado:false}).cambios[0],{actividad_id:1,fecha:'2026-03-05',semana_id:2});
+  assert.equal(review({propuestas:[],sin_cupo:[1]}).decision,'ajuste_manual');
+  assert.equal(review({propuestas:[],sin_cupo:[],truncado:true}).decision,'ajuste_manual');
+  assert.equal(review({propuestas:[],sin_cupo:[]}).decision,'sin_cambios');
+});

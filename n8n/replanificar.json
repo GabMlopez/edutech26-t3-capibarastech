@@ -50,6 +50,19 @@
     },
     {
       "parameters": {
+        "jsCode": "const {statusCode,body} = $input.first().json;\nif (statusCode !== 200) return [{json:{statusCode,body}}];\nif (!Array.isArray(body?.propuestas) || !Array.isArray(body?.sin_cupo)) {\n  return [{json:{statusCode:502,body:{detail:'Respuesta de replanificación inválida'}}}];\n}\nconst manual = Boolean(body.truncado || body.sin_cupo.length);\nconst decision = manual ? 'ajuste_manual' : body.propuestas.length ? 'confirmacion_requerida' : 'sin_cambios';\nconst cambios = body.propuestas.map(row=>({actividad_id:row.id,fecha:row.fecha_propuesta,semana_id:row.semana_id}));\nreturn [{json:{statusCode,body:{...body,decision,cambios,aplicado:false}}}];"
+      },
+      "id": "01bea1e9-03c8-4b41-b97b-aea5781cd9d6",
+      "name": "Preparar revisión",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
         "respondWith": "json",
         "responseBody": "={{ $json.body }}",
         "options": {
@@ -61,7 +74,7 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.4,
       "position": [
-        520,
+        780,
         0
       ]
     }
@@ -79,6 +92,17 @@
       ]
     },
     "Llamar a FastAPI": {
+      "main": [
+        [
+          {
+            "node": "Preparar revisión",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar revisión": {
       "main": [
         [
           {

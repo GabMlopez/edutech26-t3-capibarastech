@@ -21,6 +21,53 @@
     },
     {
       "parameters": {
+        "jsCode": "const {body} = $input.first().json;\nconst reply = (codigo, intencion, respuesta) => [{json:{consultar:false,codigo,respuesta:{intencion,respuesta}}}];\nconst help = 'Escribe «calendario» para consultar actividades o «Plan: tema» para preparar un borrador.';\nif (!body || typeof body.mensaje !== 'string' || !body.mensaje.trim() || body.mensaje.trim().length > 200) {\n  return reply(422,'invalida','Indica un mensaje de 1 a 200 caracteres.');\n}\nconst mensaje = body.mensaje.trim();\nconst text = mensaje.toLowerCase();\nif (/^plan\\s*:/.test(text)) {\n  const tema = mensaje.slice(mensaje.indexOf(':') + 1).trim();\n  if (!tema) return reply(422,'invalida','Indica un tema después de «Plan:».');\n  return [{json:{consultar:true,entrada:{mensaje:`Plan: ${tema}`}}}];\n}\nif (!/\\b(calendario|agenda|actividades)\\b/.test(text)) return reply(200,'ayuda',help);\nconst {desde,hasta} = body;\nconst valid = v => {\n  if (typeof v !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(v) || v.startsWith('0000')) return false;\n  const d = new Date(v + 'T00:00:00Z');\n  return Number.isFinite(+d) && d.toISOString().slice(0,10) === v;\n};\nif (desde != null || hasta != null) {\n  if (!valid(desde) || !valid(hasta) || desde > hasta || (+new Date(hasta) - +new Date(desde))/86400000 > 366) {\n    return reply(422,'invalida','Indica un rango de fechas válido de hasta 367 días, en formato AAAA-MM-DD.');\n  }\n  return [{json:{consultar:true,entrada:{mensaje,desde,hasta}}}];\n}\nreturn [{json:{consultar:true,entrada:{mensaje}}}];"
+      },
+      "id": "6ba1111f-8ae9-43c0-8a60-d8b4676cc557",
+      "name": "Clasificar solicitud",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "3a439525-bb86-4e70-91b9-3e0a5ab46e41",
+              "leftValue": "={{ $json.consultar }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "65d32454-60d0-44af-b53b-b104f71369f1",
+      "name": "¿Consultar backend?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        120
+      ]
+    },
+    {
+      "parameters": {
         "method": "POST",
         "url": "http://127.0.0.1:8000/api/v1/automatizacion/chatbot",
         "authentication": "genericCredentialType",
@@ -37,14 +84,14 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($json.body || {}) }}"
+        "jsonBody": "={{ JSON.stringify($json.entrada) }}"
       },
       "id": "2790a6e5-283e-4836-beef-12ad3f1f9766",
       "name": "Llamar a FastAPI",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        260,
+        720,
         0
       ]
     },
@@ -61,8 +108,25 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.4,
       "position": [
-        520,
+        960,
         0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.respuesta }}",
+        "options": {
+          "responseCode": "={{ $json.codigo }}"
+        }
+      },
+      "id": "6981d506-cb4c-40db-8ef9-8dc5297f237d",
+      "name": "Responder localmente",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        720,
+        250
       ]
     }
   ],
@@ -71,7 +135,36 @@
       "main": [
         [
           {
+            "node": "Clasificar solicitud",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clasificar solicitud": {
+      "main": [
+        [
+          {
+            "node": "¿Consultar backend?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Consultar backend?": {
+      "main": [
+        [
+          {
             "node": "Llamar a FastAPI",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder localmente",
             "type": "main",
             "index": 0
           }

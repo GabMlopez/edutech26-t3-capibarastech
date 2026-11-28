@@ -24,3 +24,12 @@ procesan en el flujo separado `vista-previa-documentos.json`.
 Pendiente: elegir proveedor para generación y transcripción, conectar canal de
 entrega y destinatarios, deduplicar envíos, reportar por institución/docente y
 aplicar la replanificación tras confirmación con trazabilidad.
+
+## Decisiones dentro de n8n
+
+- Chatbot: clasifica el mensaje, valida el rango solo al consultar agenda y responde localmente para ayuda o error. Las consultas válidas llegan a FastAPI.
+- Documentos: `decision` distingue listo para revisar, corrección de filas, ausencia de filas válidas y archivo vacío. `guardado` nunca es verdadero en la vista previa. Un error HTTP de FastAPI se devuelve como tal.
+- Replanificación: `decision` indica confirmación requerida, ajuste manual o sin cambios. `cambios` enumera actividad, fecha y semana propuestas. No hay aplicación de cambios en este flujo.
+- Alertas: un resumen por audiencia como máximo, sin duplicados dentro de la ejecución. Se ordena por atrasos, feriados y recordatorios. Los recordatorios no van al supervisor. No hay entrega de mensajes; el nodo genera asunto y texto para una futura integración.
+
+La especificación, plan y tareas están en `specs/001-orquestacion-n8n/`.
