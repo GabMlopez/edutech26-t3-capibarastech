@@ -104,7 +104,7 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
         {activity.fechaOriginal && (
           <div className="border-l-2 border-[#b95039] bg-[#fdf5f3] p-3 text-xs text-[#8c3523]">
             <p className="font-semibold">Atraso: la actividad original estaba programada para el {activity.fechaOriginal}.</p>
-            <p className="mt-0.5 text-[11px]">Quedó pendiente de confirmación de replanificación antes de reprogramar.</p>
+            <p className="mt-0.5 text-[11px]">{activity.status === 'Reprogramada' ? 'Nueva fecha confirmada por el profesor.' : 'Pendiente de validación docente antes de reprogramar.'}</p>
           </div>
         )}
 
