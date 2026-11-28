@@ -160,6 +160,26 @@ def seed(api, key):
     )
 
 
+def local_webhooks(n8n_host):
+    return {
+        "replanificar": f"{n8n_host}/webhook/pladin-replanificar",
+        "vista-previa-documentos": f"{n8n_host}/webhook/pladin-vista-previa",
+        "chatbot": f"{n8n_host}/webhook/pladin-chatbot",
+        "reporte": f"{n8n_host}/webhook/pladin-reporte",
+        "generar-semana": f"{n8n_host}/webhook/pladin-generar-semana",
+    }
+
+
+def local_flow_ids():
+    return {
+        "replanificar": "pladinLocalReplan01",
+        "chatbot": "pladinLocalChat01",
+        "reporte": "pladinLocalReport01",
+        "vista-previa-documentos": "pladinLocalImport01",
+        "generar-semana": "pladinLocalWeekly01",
+    }
+
+
 def load_flows(backend_url, ollama_url, flow_ids):
     """Patch loopback URLs so the n8n container can reach the host services."""
     replacements = {
@@ -237,10 +257,12 @@ def main():
 
     db = args.db.expanduser().resolve()
     api, web = "http://127.0.0.1:8000", "http://127.0.0.1:5173"
-    replan_hook = f"{N8N_HOST}/webhook/pladin-replanificar"
-    import_hook = f"{N8N_HOST}/webhook/pladin-vista-previa"
-    chat_hook = f"{N8N_HOST}/webhook/pladin-chatbot"
-    report_hook = f"{N8N_HOST}/webhook/pladin-reporte"
+    hooks = local_webhooks(N8N_HOST)
+    replan_hook = hooks["replanificar"]
+    import_hook = hooks["vista-previa-documentos"]
+    chat_hook = hooks["chatbot"]
+    report_hook = hooks["reporte"]
+    weekly_hook = hooks["generar-semana"]
     db.parent.mkdir(parents=True, exist_ok=True)
     key, hook_key = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     name = "pladin-local-" + secrets.token_hex(4)
@@ -273,12 +295,7 @@ def main():
                 temp.chmod(0o755)
             except OSError:
                 pass
-            flow_ids = {
-                "replanificar": "pladinLocalReplan01",
-                "chatbot": "pladinLocalChat01",
-                "reporte": "pladinLocalReport01",
-                "vista-previa-documentos": "pladinLocalImport01",
-            }
+            flow_ids = local_flow_ids()
             flows = load_flows(
                 f"http://{HOST_ALIAS}:8000",
                 f"http://{HOST_ALIAS}:11434",
@@ -372,6 +389,7 @@ def main():
         wait(import_hook, protected=True)
         wait(chat_hook, protected=True)
         wait(report_hook, protected=True)
+        wait(weekly_hook, protected=True)
         if args.seed:
             seed(api, key)
         if not (FRONT / "node_modules").exists():
@@ -388,6 +406,7 @@ def main():
                     "PLADIN_N8N_IMPORT_KEY": hook_key,
                     "PLADIN_N8N_CHAT_URL": chat_hook,
                     "PLADIN_N8N_REPORT_URL": report_hook,
+                    "PLADIN_N8N_GENERAR_URL": weekly_hook,
                     "PLADIN_N8N_WORKFLOW_KEY": hook_key,
                 },
             )

@@ -85,3 +85,15 @@ def test_optional_seed_confirms_import(monkeypatch):
     assert len(writes) == 1
     assert writes[0]["confirmar"] is True
     assert len(writes[0]["actividades"]) == 4
+
+
+def test_local_flows_include_weekly_generation():
+    flows = launcher.local_flow_ids()
+    assert "generar-semana" in flows
+    assert (launcher.ROOT / "n8n/generar-semana.json").exists()
+    assert all(name.startswith("pladinLocal") for name in flows.values())
+
+
+def test_local_webhook_for_weekly_generation():
+    hooks = launcher.local_webhooks("http://127.0.0.1:5678")
+    assert hooks["generar-semana"] == "http://127.0.0.1:5678/webhook/pladin-generar-semana"
