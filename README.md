@@ -559,3 +559,66 @@ Planificación académica por parcial y semana, actividades, calendario, recorda
 Pladin devuelve al docente el tiempo que actualmente invierte en administrar su planificación para que pueda dedicarlo a enseñar.
 
 Al mismo tiempo, proporciona a la institución una visión más clara y trazable del cumplimiento académico.
+
+## Evidencia
+
+El prototipo Pladin cuenta con funcionalidades implementadas y verificables mediante la interfaz web, los servicios del backend y los flujos de automatización de n8n.
+
+### Evidencia funcional
+
+| Funcionalidad | Evidencia | Ubicación |
+|---|---|---|
+| **Planificación académica** | Gestión de parciales, semanas y actividades de planificación. | `frontend/pladin_frontend/` · `backend/` |
+| **Gestión de actividades** | Registro, consulta y organización de actividades académicas. | `frontend/pladin_frontend/` · `backend/` |
+| **Calendario y agenda** | Visualización de las actividades programadas. | `frontend/pladin_frontend/` |
+| **Importación de documentos** | Procesamiento de archivos Word/Excel y generación de una vista previa antes de importar. | `backend/` · `n8n/` |
+| **Replanificación** | Automatización de propuestas para reorganizar actividades ante atrasos. | `n8n/` · `frontend/pladin_frontend/` |
+| **Alertas y feriados** | Flujos automatizados para gestionar alertas y eventos relacionados con feriados. | `n8n/` |
+| **Chatbot conversacional** | Integración de n8n con Ollama para responder consultas mediante IA local. | `n8n/chatbot.json` |
+| **Reportes operativos** | Consulta del estado de las actividades y porcentaje de avance. | `backend/` · `frontend/pladin_frontend/` |
+| **Administración** | Interfaces demostrativas para gestionar usuarios, materias, cursos y asignaciones. | `frontend/pladin_frontend/` |
+
+### Pruebas automatizadas
+
+El repositorio incluye pruebas para verificar el funcionamiento de los componentes principales:
+
+**Backend — pruebas unitarias e integración**
+
+```powershell
+.venv\Scripts\python.exe -m pytest backend/tests -q
+```
+
+**Backend — análisis de calidad**
+
+```powershell
+.venv\Scripts\ruff.exe check backend
+```
+
+**Frontend — compilación y validación**
+
+```powershell
+cd frontend/pladin_frontend
+npm run build
+npm run lint
+```
+
+**Automatizaciones — pruebas de flujos n8n**
+
+```powershell
+node --test n8n/tests/*.mjs
+```
+
+### Evidencia documental
+
+El repositorio incluye documentación técnica complementaria para consultar la implementación:
+
+- `backend/README.md`: endpoints, configuración, importación y pruebas.
+- `frontend/pladin_frontend/README.md`: rutas, funcionamiento y configuración del frontend.
+- `n8n/README.md`: configuración y ejecución de los flujos.
+- `n8n/automatizaciones.md`: descripción de las automatizaciones implementadas.
+- `docs/pantallas.md`: descripción y estado de las interfaces.
+- `docs/diagramas/flujo-datos.md`: representación del flujo de datos.
+- `docs/diagramas/secuencia.md`: secuencias de interacción del sistema.
+- `data/README.md`: estructura y modelo de datos.
+
+> **Consideración:** las evidencias corresponden al prototipo funcional. Algunas capacidades, como la generación de planes con IA y la autenticación, mantienen un comportamiento demostrativo y no representan funcionalidades listas para producción.
