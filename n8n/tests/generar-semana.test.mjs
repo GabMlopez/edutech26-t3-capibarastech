@@ -98,13 +98,51 @@ test('generar semana rechaza salidas del modelo invalidas sin generar propuesta'
   assert.equal(validar(malicious).statusCode,502);
 });
 
+test('feriados oficiales se consultan con el rango validado y se combinan con los del cliente',()=>{
+  const flow=workflow('generar-semana');
+  const consulta=flow.nodes.find(n=>n.name==='Consultar feriados oficiales');
+  assert.equal(consulta.parameters.method,'GET');
+  assert.equal(consulta.parameters.authentication,'genericCredentialType');
+  assert.equal(consulta.parameters.genericAuthType,'httpHeaderAuth');
+  assert.match(consulta.parameters.url,/^=\{\{/);
+  assert.match(consulta.parameters.url,/\/api\/v1\/automatizacion\/feriados\?desde=/);
+  assert.match(consulta.parameters.url,/hasta=/);
+  assert.match(consulta.parameters.url,/\$json\.entrada\.desde/);
+  assert.match(consulta.parameters.url,/\$json\.entrada\.hasta/);
+  const ctx={...contextoGeneracion,entrada:{...contextoGeneracion.entrada,feriados:['2026-03-06']}};
+  const out=decideConContexto('generar-semana','Verificar feriados',{statusCode:200,body:{items:[{fecha:'2026-03-05',nombre:'Feriado nacional'}]}},ctx,'Verificar semanas');
+  assert.equal(out.continuar,true);
+  assert.deepEqual(out.entrada.feriados,['2026-03-05','2026-03-06']);
+  assert.deepEqual(JSON.parse(decide('generar-semana','Preparar generación',out)[0].json.solicitud.messages[1].content).feriados,['2026-03-05','2026-03-06']);
+});
+
+test('feriados oficiales inválidos o consulta fallida bloquean la generación',()=>{
+  const validar=payload=>decideConContexto('generar-semana','Verificar feriados',payload,contextoGeneracion,'Verificar semanas');
+  for(const body of [[],{}, {items:null},{items:[{fecha:'2026-02-30',nombre:'X'}]}, {items:[{fecha:'2026-03-05'}]}, {items:[{fecha:'2026-03-15',nombre:'Fuera'}]}]){
+    assert.equal(validar({statusCode:200,body}).statusCode,502);
+  }
+  assert.equal(validar({error:'ECONNREFUSED'}).statusCode,502);
+  assert.equal(validar({statusCode:500,body:{detail:'error'}}).statusCode,502);
+  assert.equal(validar({statusCode:200,body:{items:[]}}).continuar,true);
+});
+
+test('una propuesta en feriado oficial se rechaza aunque el cliente no haya enviado feriados',()=>{
+  const ctx=decideConContexto('generar-semana','Verificar feriados',{statusCode:200,body:{items:[{fecha:'2026-03-05',nombre:'Feriado nacional'}]}},contextoGeneracion,'Verificar semanas');
+  const preparado=decide('generar-semana','Preparar generación',ctx)[0].json;
+  const payload={statusCode:200,body:{done:true,done_reason:'stop',message:{content:JSON.stringify({actividades:[{titulo:'X',tipo:'clase',fecha:'2026-03-05',hora_inicio:'08:00',hora_fin:'09:30'}]})}}};
+  assert.equal(decideConContexto('generar-semana','Validar salida del modelo',payload,preparado).statusCode,502);
+});
+
 test('el grafo solo consulta FastAPI y llama a Ollama local, nunca importa ni escribe',()=>{
   const flow=workflow('generar-semana');
   const http=flow.nodes.filter(n=>n.type==='n8n-nodes-base.httpRequest');
-  assert.deepEqual(http.map(n=>n.parameters.method),['GET','POST']);
+  assert.deepEqual(http.map(n=>n.parameters.method),['GET','GET','POST']);
   assert.match(http[0].parameters.url,/^=\{\{\s*['"]http:\/\/127\.0\.0\.1:8000\/api\/v1\/parciales\//);
   assert.match(http[0].parameters.url,/\$json\.entrada\.parcial_id/);
-  assert.equal(http[1].parameters.url,'http://127.0.0.1:11434/api/chat');
+  assert.equal(http[2].parameters.url,'http://127.0.0.1:11434/api/chat');
   assert.equal(http[0].onError,'continueRegularOutput');
+  assert.equal(http[1].onError,'continueRegularOutput');
+  assert.deepEqual(flow.connections['¿Semanas disponibles?'].main[0].map(x=>x.node),['Consultar feriados oficiales']);
+  assert.deepEqual(flow.connections['¿Feriados válidos?'].main.map(branch=>branch.map(x=>x.node)),[['Preparar generación'],['Responder al cliente']]);
   assert.equal(flow.active,false);
 });

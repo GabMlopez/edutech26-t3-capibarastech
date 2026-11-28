@@ -142,14 +142,88 @@
     },
     {
       "parameters": {
-        "jsCode": "const ctx=$input.first().json;\nconst entrada=ctx.entrada;\nconst schema={type:'object',properties:{actividades:{type:'array',minItems:1,maxItems:20,items:{type:'object',properties:{titulo:{type:'string'},tipo:{type:'string',enum:['clase','tarea','leccion','tutoria','prueba','examen']},fecha:{type:'string'},hora_inicio:{type:'string'},hora_fin:{type:'string'},descripcion:{type:'string'},aula:{type:'string'}},required:['titulo','tipo','fecha','hora_inicio','hora_fin']}}},required:['actividades']};\nconst solicitud={model:'qwen2.5:3b',stream:false,keep_alive:'3m',options:{temperature:0,num_ctx:4096,num_predict:200},format:schema,messages:[\n {role:'system',content:'Eres el generador de planificación de Pladin, plataforma docente de planificación escolar. Responde únicamente con JSON válido que contenga la clave \"actividades\", un arreglo de propuestas de actividades para el tema indicado. No respondas con texto libre ni guías extensas. Cada propuesta debe incluir titulo, tipo (clase, tarea, leccion, tutoria, prueba o examen), fecha (AAAA-MM-DD dentro del rango indicado), hora_inicio y hora_fin en HH:MM con hora_fin posterior a hora_inicio.'},\n {role:'user',content:JSON.stringify({tema:entrada.tema,desde:entrada.desde,hasta:entrada.hasta,hora_inicio:entrada.hora_inicio,hora_fin:entrada.hora_fin,semanas:ctx.semanas.map(s=>({id:s.id,numero:s.numero,fecha_inicio:s.fecha_inicio,fecha_fin:s.fecha_fin})),feriados:entrada.feriados})}\n]};\nreturn [{json:{solicitud,semanas:ctx.semanas,entrada}}];"
+        "method": "GET",
+        "url": "={{ 'http://127.0.0.1:8000/api/v1/automatizacion/feriados?desde=' + $json.entrada.desde + '&hasta=' + $json.entrada.hasta }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "2a718b4f-f543-4b22-a358-c7e2d54ae159",
+      "name": "Consultar feriados oficiales",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1440,
+        -100
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const respuesta=$input.first().json;\nconst contexto=$('Verificar semanas').first().json;\nconst entrada=contexto.entrada;\nconst fallo=()=>[{json:{continuar:false,statusCode:502,body:{detail:'No se pudieron consultar los feriados oficiales.'}}}];\nif(respuesta.statusCode!==200)return fallo();\nconst items=respuesta.body?.items;\nconst fecha=v=>typeof v==='string'&&/^\\d{4}-\\d{2}-\\d{2}$/.test(v)&&!v.startsWith('0000')&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;\nif(!Array.isArray(items)||items.length>100||!items.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&fecha(x.fecha)&&x.fecha>=entrada.desde&&x.fecha<=entrada.hasta&&typeof x.nombre==='string'&&x.nombre.trim().length>0&&x.nombre.length<=120))return fallo();\nconst feriados=[...new Set([...entrada.feriados,...items.map(x=>x.fecha)])].sort();\nreturn [{json:{continuar:true,statusCode:200,semanas:contexto.semanas,entrada:{...entrada,feriados}}}];"
+      },
+      "id": "1985e12d-fbd5-4a53-b880-9962501fa5c4",
+      "name": "Verificar feriados",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c94461cf-a29e-4418-b2f3-1e29e2f9512d",
+              "leftValue": "={{ $json.continuar }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3e877a8f-e596-410a-a84b-c01238ff4d4a",
+      "name": "¿Feriados válidos?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1920,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx=$input.first().json;\nconst entrada=ctx.entrada;\nconst schema={type:'object',properties:{actividades:{type:'array',minItems:1,maxItems:20,items:{type:'object',properties:{titulo:{type:'string'},tipo:{type:'string',enum:['clase','tarea','leccion','tutoria','prueba','examen']},fecha:{type:'string'},hora_inicio:{type:'string'},hora_fin:{type:'string'},descripcion:{type:'string'},aula:{type:'string'}},required:['titulo','tipo','fecha','hora_inicio','hora_fin']}}},required:['actividades']};\nconst solicitud={model:'qwen2.5:3b',stream:false,keep_alive:'3m',options:{temperature:0,num_ctx:4096,num_predict:200},format:schema,messages:[\n {role:'system',content:'Eres el generador de planificación de Pladin, plataforma docente de planificación escolar. Responde únicamente con JSON válido que contenga la clave \"actividades\", un arreglo de propuestas de actividades para el tema indicado. No respondas con texto libre ni guías extensas. No propongas actividades en las fechas de feriados indicadas. Cada propuesta debe incluir titulo, tipo (clase, tarea, leccion, tutoria, prueba o examen), fecha (AAAA-MM-DD dentro del rango indicado), hora_inicio y hora_fin en HH:MM con hora_fin posterior a hora_inicio.'},\n {role:'user',content:JSON.stringify({tema:entrada.tema,desde:entrada.desde,hasta:entrada.hasta,hora_inicio:entrada.hora_inicio,hora_fin:entrada.hora_fin,semanas:ctx.semanas.map(s=>({id:s.id,numero:s.numero,fecha_inicio:s.fecha_inicio,fecha_fin:s.fecha_fin})),feriados:entrada.feriados})}\n]};\nreturn [{json:{solicitud,semanas:ctx.semanas,entrada}}];"
       },
       "id": "9d3a7c8b-6f2e-4a0c-3d7f-8e1a2b3c4d5e",
       "name": "Preparar generación",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1440,
+        2160,
         -60
       ]
     },
@@ -181,7 +255,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1680,
+        2400,
         -60
       ],
       "onError": "continueRegularOutput"
@@ -195,7 +269,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1920,
+        2640,
         -60
       ]
     },
@@ -212,7 +286,7 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.4,
       "position": [
-        2160,
+        2880,
         0
       ]
     }
@@ -284,7 +358,7 @@
       "main": [
         [
           {
-            "node": "Preparar generación",
+            "node": "Consultar feriados oficiales",
             "type": "main",
             "index": 0
           }
@@ -322,6 +396,46 @@
     },
     "Validar salida del modelo": {
       "main": [
+        [
+          {
+            "node": "Responder al cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar feriados oficiales": {
+      "main": [
+        [
+          {
+            "node": "Verificar feriados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verificar feriados": {
+      "main": [
+        [
+          {
+            "node": "¿Feriados válidos?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Feriados válidos?": {
+      "main": [
+        [
+          {
+            "node": "Preparar generación",
+            "type": "main",
+            "index": 0
+          }
+        ],
         [
           {
             "node": "Responder al cliente",
