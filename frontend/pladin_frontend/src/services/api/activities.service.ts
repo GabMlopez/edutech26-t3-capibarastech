@@ -13,6 +13,7 @@ interface Row {
   descripcion: string;
   tipo: keyof typeof labels;
   tema?: string;
+  asignatura?: string;
   fecha: string;
   hora_inicio: string | null;
   hora_fin: string | null;
@@ -41,7 +42,7 @@ function model(r: Row, w?: ApiWeek): Activity {
     classroom: r.aula,
     status: r.estado === 'planificada' && r.fecha < localDate() ? 'Atrasada' : states[r.estado],
     subjectId: '',
-    subjectName: 'Sin asignatura',
+    subjectName: r.asignatura?.trim() || 'Sin asignatura',
     courseId: '',
     courseName: 'Sin curso',
     parallel: '',
@@ -58,8 +59,9 @@ function model(r: Row, w?: ApiWeek): Activity {
 const path = (id: string) => `/api/v1/actividades/${encodeURIComponent(id)}`;
 
 /** Atomic bulk import: only the explicit confirmation action may call this. */
-export async function importGeneratedActivities(items: Array<{ titulo: string; descripcion: string; tipo: string; fecha: string; hora_inicio: string; hora_fin: string; aula?: string; tema?: string }>, parcialId: number) {
+export async function importGeneratedActivities(items: Array<{ titulo: string; descripcion: string; tipo: string; fecha: string; hora_inicio: string; hora_fin: string; aula?: string; tema?: string }>, parcialId: number, asignatura: string) {
   if (!items.length || items.length > 500) throw new Error('Selecciona entre 1 y 500 actividades.');
+  if (!asignatura.trim()) throw new Error('Selecciona una asignatura antes de incorporar actividades.');
   const list = await weeks();
   const actividades = items.map(item => {
     const semana = list.find(w => w.parcial_id === parcialId && w.fecha_inicio <= item.fecha && item.fecha <= w.fecha_fin);
@@ -71,7 +73,7 @@ export async function importGeneratedActivities(items: Array<{ titulo: string; d
     }
     return { semana_id: semana.id, titulo: item.titulo, descripcion: item.descripcion, tipo,
       fecha: item.fecha, hora_inicio: item.hora_inicio, hora_fin: item.hora_fin, aula: item.aula ?? '',
-      tema: item.tema ?? '', estado: 'planificada' };
+      tema: item.tema ?? '', asignatura, estado: 'planificada' };
   });
   return api<{ creadas: number; ids: number[] }>('/api/v1/actividades/importar', {
     method: 'POST', body: JSON.stringify({ actividades, confirmar: true }),
@@ -97,6 +99,7 @@ async function save(d: Partial<Activity>, id?: string) {
     estado,
   };
   if (d.tema !== undefined) body['tema'] = d.tema;
+  if (d.subjectName !== undefined) body['asignatura'] = d.subjectName === 'Sin asignatura' ? '' : d.subjectName;
   if (d.ajusteInclusion !== undefined) body['ajuste_inclusion'] = d.ajusteInclusion ? 1 : 0;
   if (d.detalleInclusion !== undefined) body['detalle_inclusion'] = d.detalleInclusion;
   if (d.justificacionAtraso !== undefined) body['justificacion_atraso'] = d.justificacionAtraso;

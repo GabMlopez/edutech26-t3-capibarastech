@@ -9,6 +9,7 @@ import { localDate, planningService } from '@/services/api/planning.service';
 import { apiError } from '@/services/api/client';
 import { Activity } from '@/types/activity';
 import { LayoutContextType } from '@/layouts/ProfessorLayout';
+import { scopedData, type SubjectOption } from '@/auth/demo';
 
 type AIView = 'generacion' | 'replanificacion';
 
@@ -17,7 +18,13 @@ export const AIAssistantPage: React.FC = () => {
   const [view, setView] = useState<AIView>('generacion');
   const [planningPartials, setPlanningPartials] = useState<Array<{id:string;name:string;startDate:string;endDate:string}>>([]);
   const [planningPartialId, setPlanningPartialId] = useState('');
+  const [subjects, setSubjects] = useState<SubjectOption[]>([]);
+  const [subjectId, setSubjectId] = useState('');
   useEffect(() => {
+    try {
+      const data = scopedData();
+      setSubjects(data.subjects.filter(s => data.assignments.some(a => a.subjectId === s.id)));
+    } catch (e) { setGenerationError(apiError(e)); }
     planningService.getPartials().then(p => {
       setPlanningPartials(p);
       setPlanningPartialId(p.find(x => x.isCurrent)?.id ?? p[0]?.id ?? '');
@@ -37,6 +44,7 @@ export const AIAssistantPage: React.FC = () => {
   const [isGenerating, setIsGenerating] = useState(false);
   const [generationError, setGenerationError] = useState('');
   const [proposal, setProposal] = useState<AIWeeklyPlan | null>(null);
+  const selectedSubject = subjects.find(s => s.id === subjectId);
 
   // Replan state
   const [parciales, setParciales] = useState<{ id: number; nombre: string; fecha_inicio: string; fecha_fin: string }[]>([]);
@@ -52,6 +60,7 @@ export const AIAssistantPage: React.FC = () => {
     e.preventDefault();
     if (!promptTopic.trim()) return;
     if (!planningPartialId) { setGenerationError('Selecciona un parcial antes de generar.'); return; }
+    if (!selectedSubject) { setGenerationError('Selecciona una asignatura asignada antes de generar.'); return; }
     if (endDate < startDate || endTime <= startTime) {
       setGenerationError('Revisa el rango de fechas y horas antes de generar.');
       return;
@@ -88,6 +97,7 @@ export const AIAssistantPage: React.FC = () => {
 
   const handleAcceptProposal = async () => {
     if (!proposal) return;
+    if (!selectedSubject) { setGenerationError('Selecciona una asignatura asignada antes de incorporar.'); return; }
     const selected = proposal.items.filter(i => i.selected);
     if (selected.length === 0) {
       setNotice('Selecciona al menos una actividad de la propuesta para incorporar.', 'warning');
@@ -99,7 +109,7 @@ export const AIAssistantPage: React.FC = () => {
     setIsGenerating(true);
     setGenerationError('');
     try {
-      const result = await importGeneratedActivities(selected, Number(planningPartialId));
+      const result = await importGeneratedActivities(selected, Number(planningPartialId), selectedSubject.name);
       setProposal(null);
       setNotice(`${result.creadas} ${result.creadas === 1 ? 'actividad fue' : 'actividades fueron'} incorporadas a la planificación.`, 'success');
     } catch (e) {
@@ -190,6 +200,12 @@ export const AIAssistantPage: React.FC = () => {
         <>
           <div className="mt-6 border border-[#dce2da] bg-[#fbfcf9] p-6">
             <form onSubmit={handleGenerate} className="space-y-4">
+              <label className="block text-xs font-semibold text-[#46564d]">Asignatura
+                <select required value={subjectId} onChange={e => { setSubjectId(e.target.value); setProposal(null); }} className="mt-1.5 block w-full border bg-white p-2">
+                  <option value="">Selecciona una asignatura asignada</option>
+                  {subjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </select>
+              </label>
               <label className="block text-xs font-semibold text-[#46564d]">Parcial
                 <select required value={planningPartialId} onChange={e => {setPlanningPartialId(e.target.value); setProposal(null);}} className="mt-1.5 block w-full border bg-white p-2">
                   <option value="">Selecciona un parcial</option>

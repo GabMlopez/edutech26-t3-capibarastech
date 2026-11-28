@@ -5,6 +5,7 @@ import { Activity, ActivityStatus, ActivityType } from '@/types/activity';
 import { planningService, localDate } from '@/services/api/planning.service';
 import { apiError } from '@/services/api/client';
 import type { PartialConfig } from '@/types/planning';
+import { scopedData, type SubjectOption } from '@/auth/demo';
 
 interface ActivityFormModalProps {
   isOpen: boolean;
@@ -31,6 +32,8 @@ export const ActivityFormModal: React.FC<ActivityFormModalProps> = ({
   const [classroom, setClassroom] = useState('Aula 14');
   const [partials, setPartials] = useState<PartialConfig[]>([]);
   const [partialId, setPartialId] = useState('');
+  const [subjects, setSubjects] = useState<SubjectOption[]>([]);
+  const [subjectId, setSubjectId] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<ActivityStatus>('Programada');
@@ -48,6 +51,7 @@ export const ActivityFormModal: React.FC<ActivityFormModalProps> = ({
       setEndTime(initialData.endTime);
       setClassroom(initialData.classroom);
       setPartialId(initialData.partialId);
+      setSubjectId(initialData.subjectId);
       setStatus(initialData.status === 'Atrasada' ? 'Programada' : initialData.status);
       setAjusteInclusion(!!initialData.ajusteInclusion);
       setDetalleInclusion(initialData.detalleInclusion || '');
@@ -61,6 +65,7 @@ export const ActivityFormModal: React.FC<ActivityFormModalProps> = ({
       setEndTime('08:00');
       setClassroom('Aula 14');
       setPartialId('');
+      setSubjectId('');
       setStatus('Programada');
       setAjusteInclusion(false);
       setDetalleInclusion('');
@@ -71,6 +76,10 @@ export const ActivityFormModal: React.FC<ActivityFormModalProps> = ({
     if (!isOpen) return;
     let active = true;
     setError('');
+    try {
+      const data = scopedData();
+      setSubjects(data.subjects.filter(s => data.assignments.some(a => a.subjectId === s.id)));
+    } catch (e) { setError(apiError(e)); setSubjects([]); }
     planningService.getPartials().then(data => { if (active) setPartials(data); })
       .catch(e => { if (active) setError(apiError(e)); });
     return () => { active = false; };
@@ -78,10 +87,12 @@ export const ActivityFormModal: React.FC<ActivityFormModalProps> = ({
 
   const eligible = partials.filter(p => p.startDate <= date && date <= p.endDate);
   const chosen = eligible.find(p => p.id === partialId)?.id ?? (eligible.length === 1 ? eligible[0]?.id ?? '' : '');
+  const selectedSubject = subjects.find(s => s.id === subjectId)
+    ?? subjects.find(s => s.name === initialData?.subjectName && !subjectId);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !chosen || saving) return;
+    if (!title.trim() || !chosen || !selectedSubject || saving) return;
     if (startTime && endTime && endTime <= startTime) {
       setError('La hora fin debe ser posterior a la hora de inicio.');
       return;
@@ -98,8 +109,8 @@ export const ActivityFormModal: React.FC<ActivityFormModalProps> = ({
         startTime,
         endTime,
         classroom,
-        subjectId: '',
-        subjectName: 'Sin asignatura',
+        subjectId: selectedSubject.id,
+        subjectName: selectedSubject.name,
         courseId: '',
         courseName: 'Sin curso',
         parallel: '',
@@ -123,6 +134,12 @@ export const ActivityFormModal: React.FC<ActivityFormModalProps> = ({
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        <label className="block text-xs font-semibold">Asignatura
+          <select required value={selectedSubject?.id ?? ''} onChange={e => setSubjectId(e.target.value)} className="mt-1 block w-full border bg-white p-2">
+            <option value="">Selecciona una asignatura asignada</option>
+            {subjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        </label>
         <label className="block text-xs font-semibold">Parcial
           <select required value={chosen} onChange={e => setPartialId(e.target.value)} className="mt-1 block w-full border bg-white p-2">
             <option value="">Selecciona un parcial para la fecha</option>

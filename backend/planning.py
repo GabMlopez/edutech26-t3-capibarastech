@@ -78,6 +78,7 @@ class SemanaOut(BaseModel):
 
 class ActividadBase(BaseModel):
     semana_id: int
+    asignatura: str = Field(default="", max_length=200)
     titulo: str = Field(min_length=1, max_length=200)
     descripcion: str = Field(default="", max_length=2000)
     tipo: TipoActividad
@@ -114,6 +115,7 @@ class ActividadCreate(ActividadBase):
 
 class ActividadUpdate(BaseModel):
     semana_id: int | None = None
+    asignatura: str | None = Field(default=None, max_length=200)
     titulo: str | None = Field(default=None, min_length=1, max_length=200)
     descripcion: str | None = Field(default=None, max_length=2000)
     tipo: TipoActividad | None = None
@@ -132,6 +134,7 @@ class ActividadUpdate(BaseModel):
 class ActividadOut(BaseModel):
     id: int
     semana_id: int
+    asignatura: str = ""
     titulo: str
     descripcion: str
     tipo: TipoActividad
@@ -177,6 +180,7 @@ class ImportRequest(BaseModel):
 def _migrar_actividades(conn: sqlite3.Connection) -> None:
     cols = {r[1] for r in conn.execute("PRAGMA table_info(actividades)").fetchall()}
     migraciones = [
+        ("asignatura", "TEXT NOT NULL DEFAULT ''"),
         ("tema", "TEXT NOT NULL DEFAULT ''"),
         ("ajuste_inclusion", "INTEGER NOT NULL DEFAULT 0"),
         ("detalle_inclusion", "TEXT NOT NULL DEFAULT ''"),
@@ -216,6 +220,7 @@ def init_db(path: str) -> None:
             CREATE TABLE IF NOT EXISTS actividades (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 semana_id INTEGER NOT NULL REFERENCES semanas(id) ON DELETE CASCADE,
+                asignatura TEXT NOT NULL DEFAULT '',
                 titulo TEXT NOT NULL,
                 descripcion TEXT NOT NULL DEFAULT '',
                 tipo TEXT NOT NULL,
@@ -291,6 +296,7 @@ def _norm_text(value: str | None) -> str:
 
 def _actividad_out(row: sqlite3.Row, conn: sqlite3.Connection | None = None) -> dict:
     data = dict(row)
+    data.setdefault("asignatura", "")
     data.setdefault("tema", "")
     data["ajuste_inclusion"] = bool(data.get("ajuste_inclusion", 0))
     data.setdefault("detalle_inclusion", "")
@@ -439,8 +445,8 @@ def crear_actividad(body: ActividadCreate, request: Request) -> dict:
             cur = conn.execute(
                 "INSERT INTO actividades (semana_id, titulo, descripcion, tipo, fecha,"
                 " hora_inicio, hora_fin, aula, estado, tema, ajuste_inclusion,"
-                " detalle_inclusion, justificacion_atraso, fecha_original)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " detalle_inclusion, justificacion_atraso, fecha_original, asignatura)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     body.semana_id,
                     body.titulo,
@@ -456,6 +462,7 @@ def crear_actividad(body: ActividadCreate, request: Request) -> dict:
                     body.detalle_inclusion,
                     body.justificacion_atraso,
                     body.fecha_original.isoformat() if body.fecha_original else None,
+                    body.asignatura,
                 ),
             )
             _registrar_tema(conn, semana["parcial_id"], body.tema)
@@ -556,6 +563,7 @@ def actualizar_actividad(
                 if body.estado is not None
                 else row["estado"],
                 "tema": body.tema if body.tema is not None else row["tema"],
+                "asignatura": body.asignatura if body.asignatura is not None else row["asignatura"],
                 "ajuste_inclusion": int(body.ajuste_inclusion)
                 if body.ajuste_inclusion is not None
                 else row["ajuste_inclusion"],
@@ -590,7 +598,7 @@ def actualizar_actividad(
                 "UPDATE actividades SET semana_id = :semana_id, titulo = :titulo,"
                 " descripcion = :descripcion, tipo = :tipo, fecha = :fecha,"
                 " hora_inicio = :hora_inicio, hora_fin = :hora_fin, aula = :aula,"
-                " estado = :estado, tema = :tema, ajuste_inclusion = :ajuste_inclusion,"
+                " estado = :estado, tema = :tema, asignatura = :asignatura, ajuste_inclusion = :ajuste_inclusion,"
                 " detalle_inclusion = :detalle_inclusion,"
                 " justificacion_atraso = :justificacion_atraso,"
                 " fecha_original = :fecha_original WHERE id = :id",
@@ -635,8 +643,8 @@ def importar_actividades(body: ImportRequest, request: Request) -> dict:
                 cur = conn.execute(
                     "INSERT INTO actividades (semana_id, titulo, descripcion, tipo, fecha,"
                     " hora_inicio, hora_fin, aula, estado, tema, ajuste_inclusion,"
-                    " detalle_inclusion, justificacion_atraso, fecha_original)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    " detalle_inclusion, justificacion_atraso, fecha_original, asignatura)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         item.semana_id,
                         item.titulo,
@@ -654,6 +662,7 @@ def importar_actividades(body: ImportRequest, request: Request) -> dict:
                         item.fecha_original.isoformat()
                         if item.fecha_original
                         else None,
+                        item.asignatura,
                     ),
                 )
                 _registrar_tema(conn, semana["parcial_id"], item.tema)

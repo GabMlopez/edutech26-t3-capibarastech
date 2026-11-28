@@ -14,6 +14,7 @@ export interface Activity {
   endTime: string; // HH:mm
   classroom: string;
   subjectId: string;
+  /** Nombre persistido en actividades.asignatura; vacío en filas antiguas (se muestra como "Sin asignatura"). */
   subjectName: string;
   courseId: string;
   courseName: string; // e.g. "2.º BGU"
