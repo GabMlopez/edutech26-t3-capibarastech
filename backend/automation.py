@@ -185,7 +185,7 @@ def alertas(request: Request, fecha: date | None = None):
             )
         ]
         rows = conn.execute(
-            "SELECT a.id,a.titulo,a.fecha,a.hora_inicio,s.parcial_id FROM actividades a JOIN semanas s ON a.semana_id=s.id WHERE a.estado IN ('planificada','reprogramada') AND a.fecha IN (?,?,?) ORDER BY a.fecha,a.id LIMIT 501",
+            "SELECT a.id,a.titulo,a.fecha,a.hora_inicio,s.parcial_id FROM visible_actividades a JOIN semanas s ON a.semana_id=s.id WHERE a.estado IN ('planificada','reprogramada') AND a.fecha IN (?,?,?) ORDER BY a.fecha,a.id LIMIT 501",
             (ayer, hoy, manana),
         ).fetchall()
     items.extend(
@@ -211,13 +211,13 @@ def contexto_replanificacion(body: Replan, request: Request):
             "SELECT * FROM semanas WHERE parcial_id=?", (body.parcial_id,)
         ).fetchall()
         filas = conn.execute(
-            "SELECT a.id,a.fecha,a.titulo,a.estado FROM actividades a JOIN semanas s ON a.semana_id=s.id WHERE s.parcial_id=? AND a.fecha=? AND a.estado IN ('planificada','reprogramada') ORDER BY a.hora_inicio,a.id LIMIT 501",
+            "SELECT a.id,a.fecha,a.titulo,a.estado,a.curso_id,a.asignatura FROM visible_actividades a JOIN semanas s ON a.semana_id=s.id WHERE s.parcial_id=? AND a.fecha=? AND a.estado IN ('planificada','reprogramada') ORDER BY a.hora_inicio,a.id LIMIT 501",
             (body.parcial_id, dia),
         ).fetchall()
         ocupados = {
             r["fecha"]
             for r in conn.execute(
-                "SELECT DISTINCT a.fecha FROM actividades a JOIN semanas s ON a.semana_id=s.id WHERE s.parcial_id=? AND a.estado != 'cancelada'",
+                "SELECT DISTINCT a.fecha FROM visible_actividades a JOIN semanas s ON a.semana_id=s.id WHERE s.parcial_id=? AND a.estado != 'cancelada'",
                 (body.parcial_id,),
             )
         }
@@ -253,14 +253,35 @@ def replanificar(body: Replan, request: Request):
         body.fecha_no_laborable + timedelta(days=i)
         for i in range(1, (fin - body.fecha_no_laborable).days + 1)
     )
-    libres = (
+    libres = [
         d.isoformat()
         for d in dias
         if d.weekday() < 5 and d.isoformat() not in bloqueados
-    )
+    ]
     propuestas, sin_cupo = [], []
     for row in filas:
-        destino = next(libres, None)
+        if getattr(request.state, "user", None):
+            from .institution import load, scoped
+
+            with closing(_db(request)) as conn:
+                data = scoped(load(conn), request.state.user)
+            subject = next(
+                (s for s in data["subjects"] if s["name"] == row["asignatura"]), None
+            )
+            days = {
+                s["day"]
+                for s in data["schedules"]
+                if subject
+                and s["subjectId"] == subject["id"]
+                and s["classId"] == row["curso_id"]
+            }
+            destino = next(
+                (d for d in libres if date.fromisoformat(d).weekday() in days), None
+            )
+        else:
+            destino = next(iter(libres), None)
+        if destino:
+            libres.remove(destino)
         if destino is None:
             sin_cupo.append(row["id"])
         else:
@@ -292,7 +313,7 @@ def reporte(body: Periodo, request: Request):
         estados = Counter(
             dict(
                 conn.execute(
-                    "SELECT estado, COUNT(*) FROM actividades WHERE fecha BETWEEN ? AND ? GROUP BY estado",
+                    "SELECT estado, COUNT(*) FROM visible_actividades WHERE fecha BETWEEN ? AND ? GROUP BY estado",
                     (desde, hasta),
                 )
             )
@@ -313,6 +334,13 @@ def reporte(body: Periodo, request: Request):
 @router.post("/chatbot")
 def chatbot(body: Chat, request: Request):
     mensaje = body.mensaje.casefold()
+    if any(t in mensaje for t in ("justific", "atraso", "replan", "reorganiz")):
+        return {
+            "intencion": "navegacion",
+            "respuesta": "Para justificar una actividad abre Agenda semanal, selecciona la actividad y pulsa Justificar atraso. Para reorganizar por una eventualidad abre Asistente y replanificación, elige Replanificación, fecha y justificación. Revisa la propuesta antes de confirmar.",
+            "sugerencias": ["Ver agenda", "Replanificar actividades"],
+            "destino": {"url": "/profesor/asistente", "label": "Abrir replanificación"},
+        }
     if mensaje.startswith("plan:") and body.mensaje[5:].strip():
         tema = body.mensaje[5:].strip()
         return {
@@ -331,7 +359,7 @@ def chatbot(body: Chat, request: Request):
         desde, hasta = body.fechas()
         with closing(_db(request)) as conn:
             rows = conn.execute(
-                "SELECT titulo,tipo,fecha,hora_inicio,estado FROM actividades WHERE fecha BETWEEN ? AND ? ORDER BY fecha,hora_inicio,id LIMIT 21",
+                "SELECT titulo,tipo,fecha,hora_inicio,estado FROM visible_actividades WHERE fecha BETWEEN ? AND ? ORDER BY fecha,hora_inicio,id LIMIT 21",
                 (desde, hasta),
             ).fetchall()
         return {
@@ -349,8 +377,19 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 @router.post("/replanificar/propuesta")
-def solicitar_propuesta(body: Replan):
+def solicitar_propuesta(body: Replan, request: Request):
     """Entrada para el servidor del frontend. Nunca entrega la clave del webhook."""
+    if getattr(request.state, "user", None):
+        proposal = replanificar(body, request)
+        return {
+            **proposal,
+            "decision": "confirmacion_requerida"
+            if proposal["propuestas"]
+            else "sin_cambios",
+            "fecha_original": body.fecha_no_laborable.isoformat(),
+            "siguiente_paso": "Revisa las fechas propuestas y confirma para guardar.",
+            "fuente": "calendario institucional",
+        }
     url = os.getenv("PLADIN_N8N_REPLAN_URL", "")
     key = os.getenv("PLADIN_N8N_REPLAN_KEY", "")
     parts = urlsplit(url)
@@ -420,6 +459,9 @@ class ConfirmarReplanificacion(Replan):
 
 @router.post("/replanificar/aplicar")
 def aplicar_replanificacion(body: ConfirmarReplanificacion, request: Request):
+    from .institution import actor
+
+    actor(request, "profesor")
     if not body.confirmar:
         raise HTTPException(status_code=422, detail="confirmación requerida")
     origen = body.fecha_no_laborable.isoformat()
@@ -448,7 +490,7 @@ def aplicar_replanificacion(body: ConfirmarReplanificacion, request: Request):
                 (change.semana_id, body.parcial_id),
             ).fetchone()
             activity = conn.execute(
-                "SELECT a.id, a.fecha FROM actividades a JOIN semanas s ON s.id=a.semana_id WHERE a.id=? AND a.fecha=? AND s.parcial_id=? AND a.estado IN (?,?)",
+                "SELECT a.id, a.fecha FROM visible_actividades a JOIN semanas s ON s.id=a.semana_id WHERE a.id=? AND a.fecha=? AND s.parcial_id=? AND a.estado IN (?,?)",
                 (
                     change.actividad_id,
                     origen,
@@ -458,7 +500,7 @@ def aplicar_replanificacion(body: ConfirmarReplanificacion, request: Request):
                 ),
             ).fetchone()
             occupied = conn.execute(
-                "SELECT 1 FROM actividades a JOIN semanas s ON s.id=a.semana_id WHERE a.fecha=? AND s.parcial_id=? AND a.estado!=?",
+                "SELECT 1 FROM visible_actividades a JOIN semanas s ON s.id=a.semana_id WHERE a.fecha=? AND s.parcial_id=? AND a.estado!=?",
                 (day, body.parcial_id, "cancelada"),
             ).fetchone()
             holiday = conn.execute(
@@ -485,10 +527,32 @@ def aplicar_replanificacion(body: ConfirmarReplanificacion, request: Request):
         original_dates = {}
         for change in body.cambios:
             act = conn.execute(
-                "SELECT fecha FROM actividades WHERE id=?", (change.actividad_id,)
+                "SELECT fecha FROM visible_actividades WHERE id=?",
+                (change.actividad_id,),
             ).fetchone()
             original_dates[change.actividad_id] = act["fecha"] if act else origen
         for change in body.cambios:
+            if getattr(request.state, "user", None):
+                from .planning import ActividadCreate, _prepare_activity
+
+                stored = dict(
+                    conn.execute(
+                        "SELECT * FROM visible_actividades WHERE id=?",
+                        (change.actividad_id,),
+                    ).fetchone()
+                )
+                stored.update(fecha=change.fecha, semana_id=change.semana_id)
+                candidate = ActividadCreate(**stored)
+                _prepare_activity(conn, request, candidate, existing=True)
+                conn.execute(
+                    "UPDATE actividades SET hora_inicio=?, hora_fin=?, aula=? WHERE id=?",
+                    (
+                        candidate.hora_inicio.isoformat(),
+                        candidate.hora_fin.isoformat(),
+                        candidate.aula,
+                        change.actividad_id,
+                    ),
+                )
             conn.execute(
                 "UPDATE actividades SET semana_id=?, fecha=?, estado=?,"
                 " fecha_original=COALESCE(fecha_original, ?),"

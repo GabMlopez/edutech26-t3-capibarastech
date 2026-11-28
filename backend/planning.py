@@ -15,7 +15,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import Response
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
+
+from .institution import actor, load, scoped
 
 router = APIRouter(prefix="/api/v1")
 
@@ -78,6 +80,8 @@ class SemanaOut(BaseModel):
 
 class ActividadBase(BaseModel):
     semana_id: int
+    curso_id: str = Field(default="", max_length=100)
+    profesor_id: str = Field(default="", max_length=100)
     asignatura: str = Field(default="", max_length=200)
     titulo: str = Field(min_length=1, max_length=200)
     descripcion: str = Field(default="", max_length=2000)
@@ -114,6 +118,7 @@ class ActividadCreate(ActividadBase):
 
 
 class ActividadUpdate(BaseModel):
+    curso_id: str | None = None
     semana_id: int | None = None
     asignatura: str | None = Field(default=None, max_length=200)
     titulo: str | None = Field(default=None, min_length=1, max_length=200)
@@ -132,6 +137,8 @@ class ActividadUpdate(BaseModel):
 
 
 class ActividadOut(BaseModel):
+    curso_id: str = ""
+    profesor_id: str = ""
     id: int
     semana_id: int
     asignatura: str = ""
@@ -152,6 +159,7 @@ class ActividadOut(BaseModel):
 
 
 class TemaCreate(BaseModel):
+    asignatura: str = Field(default="", max_length=200)
     nombre: str = Field(min_length=1, max_length=200)
 
     @field_validator("nombre")
@@ -164,6 +172,7 @@ class TemaCreate(BaseModel):
 
 
 class TemaOut(BaseModel):
+    asignatura: str = ""
     id: int
     parcial_id: int
     nombre: str
@@ -180,6 +189,8 @@ class ImportRequest(BaseModel):
 def _migrar_actividades(conn: sqlite3.Connection) -> None:
     cols = {r[1] for r in conn.execute("PRAGMA table_info(actividades)").fetchall()}
     migraciones = [
+        ("curso_id", "TEXT NOT NULL DEFAULT ''"),
+        ("profesor_id", "TEXT NOT NULL DEFAULT ''"),
         ("asignatura", "TEXT NOT NULL DEFAULT ''"),
         ("tema", "TEXT NOT NULL DEFAULT ''"),
         ("ajuste_inclusion", "INTEGER NOT NULL DEFAULT 0"),
@@ -254,6 +265,10 @@ def init_db(path: str) -> None:
             """
         )
         _migrar_actividades(conn)
+        if "asignatura" not in {r[1] for r in conn.execute("PRAGMA table_info(temas)")}:
+            conn.execute(
+                "ALTER TABLE temas ADD COLUMN asignatura TEXT NOT NULL DEFAULT ''"
+            )
         conn.commit()
     finally:
         conn.close()
@@ -263,6 +278,7 @@ def _db(request: Request) -> sqlite3.Connection:
     conn = sqlite3.connect(request.app.state.db_path)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    _scope_views(conn, request)
     return conn
 
 
@@ -304,7 +320,8 @@ def _actividad_out(row: sqlite3.Row, conn: sqlite3.Connection | None = None) -> 
     data.setdefault("fecha_original", None)
     if conn is not None:
         cnt = conn.execute(
-            "SELECT COUNT(*) FROM evidencias WHERE actividad_id = ?", (row["id"],)
+            "SELECT COUNT(*) FROM visible_evidencias WHERE actividad_id = ?",
+            (row["id"],),
         ).fetchone()[0]
         data["tiene_evidencia"] = bool(cnt)
     else:
@@ -320,22 +337,32 @@ def _parcial(conn: sqlite3.Connection, parcial_id: int) -> sqlite3.Row:
 
 
 def _registrar_tema(
-    conn: sqlite3.Connection, parcial_id: int, nombre: str | None
+    conn: sqlite3.Connection,
+    parcial_id: int,
+    nombre: str | None,
+    asignatura: str = "",
+    *,
+    create: bool = False,
 ) -> None:
     nombre = (nombre or "").strip()
     if not nombre:
         return
     norm = nombre.casefold()
     existing = conn.execute(
-        "SELECT id FROM temas WHERE parcial_id = ? AND LOWER(TRIM(nombre)) = ?",
-        (parcial_id, norm),
+        "SELECT id FROM visible_temas WHERE parcial_id = ? AND LOWER(TRIM(nombre)) = ? AND asignatura = ?",
+        (parcial_id, norm, asignatura),
     ).fetchone()
     if existing is not None:
         return
+    if not create:
+        raise HTTPException(
+            422,
+            "Selecciona un tema cargado por el supervisor para esta asignatura y parcial.",
+        )
     try:
         conn.execute(
-            "INSERT INTO temas (parcial_id, nombre) VALUES (?, ?)",
-            (parcial_id, nombre),
+            "INSERT INTO temas (parcial_id, nombre, asignatura) VALUES (?, ?, ?)",
+            (parcial_id, nombre, asignatura),
         )
     except sqlite3.IntegrityError:
         pass
@@ -368,6 +395,7 @@ def _crear_semanas(
 
 @router.post("/parciales", response_model=ParcialOut, status_code=201)
 def crear_parcial(body: ParcialCreate, request: Request) -> dict:
+    actor(request, "supervisor")
     conn = _db(request)
     try:
         with conn:  # transacción: parcial + semanas se crean o se descartan
@@ -440,13 +468,14 @@ def crear_actividad(body: ActividadCreate, request: Request) -> dict:
     conn = _db(request)
     try:
         with conn:
+            _prepare_activity(conn, request, body)
             semana = _semana(conn, body.semana_id)
             _validar_fecha_en_semana(semana, body.fecha)
             cur = conn.execute(
                 "INSERT INTO actividades (semana_id, titulo, descripcion, tipo, fecha,"
                 " hora_inicio, hora_fin, aula, estado, tema, ajuste_inclusion,"
-                " detalle_inclusion, justificacion_atraso, fecha_original, asignatura)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " detalle_inclusion, justificacion_atraso, fecha_original, asignatura, curso_id, profesor_id)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     body.semana_id,
                     body.titulo,
@@ -463,11 +492,13 @@ def crear_actividad(body: ActividadCreate, request: Request) -> dict:
                     body.justificacion_atraso,
                     body.fecha_original.isoformat() if body.fecha_original else None,
                     body.asignatura,
+                    body.curso_id,
+                    body.profesor_id,
                 ),
             )
-            _registrar_tema(conn, semana["parcial_id"], body.tema)
+            _registrar_tema(conn, semana["parcial_id"], body.tema, body.asignatura)
         row = conn.execute(
-            "SELECT * FROM actividades WHERE id = ?", (cur.lastrowid,)
+            "SELECT * FROM visible_actividades WHERE id = ?", (cur.lastrowid,)
         ).fetchone()
         return _actividad_out(row, conn)
     finally:
@@ -490,7 +521,7 @@ def listar_actividades(
         )
     conn = _db(request)
     try:
-        sql = "FROM actividades WHERE 1 = 1"
+        sql = "FROM visible_actividades WHERE 1 = 1"
         params: list = []
         if desde:
             sql += " AND fecha >= ?"
@@ -522,7 +553,7 @@ def obtener_actividad(actividad_id: int, request: Request) -> dict:
     conn = _db(request)
     try:
         row = conn.execute(
-            "SELECT * FROM actividades WHERE id = ?", (actividad_id,)
+            "SELECT * FROM visible_actividades WHERE id = ?", (actividad_id,)
         ).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="actividad no encontrada")
@@ -539,7 +570,7 @@ def actualizar_actividad(
     try:
         with conn:
             row = conn.execute(
-                "SELECT * FROM actividades WHERE id = ?", (actividad_id,)
+                "SELECT * FROM visible_actividades WHERE id = ?", (actividad_id,)
             ).fetchone()
             if row is None:
                 raise HTTPException(status_code=404, detail="actividad no encontrada")
@@ -563,7 +594,9 @@ def actualizar_actividad(
                 if body.estado is not None
                 else row["estado"],
                 "tema": body.tema if body.tema is not None else row["tema"],
-                "asignatura": body.asignatura if body.asignatura is not None else row["asignatura"],
+                "asignatura": body.asignatura
+                if body.asignatura is not None
+                else row["asignatura"],
                 "ajuste_inclusion": int(body.ajuste_inclusion)
                 if body.ajuste_inclusion is not None
                 else row["ajuste_inclusion"],
@@ -584,6 +617,21 @@ def actualizar_actividad(
                 raise HTTPException(
                     status_code=422, detail="el título no puede estar vacío"
                 )
+            datos["curso_id"] = (
+                body.curso_id if body.curso_id is not None else row["curso_id"]
+            )
+            try:
+                candidate = ActividadCreate(**datos, profesor_id=row["profesor_id"])
+            except ValidationError as exc:
+                raise HTTPException(422, str(exc)) from exc
+            _prepare_activity(conn, request, candidate, existing=True)
+            datos.update(
+                hora_inicio=candidate.hora_inicio.isoformat()
+                if candidate.hora_inicio
+                else None,
+                hora_fin=candidate.hora_fin.isoformat() if candidate.hora_fin else None,
+                aula=candidate.aula,
+            )
             semana = _semana(conn, datos["semana_id"])
             _validar_fecha_en_semana(semana, date.fromisoformat(datos["fecha"]))
             error = _error_horas(
@@ -598,15 +646,17 @@ def actualizar_actividad(
                 "UPDATE actividades SET semana_id = :semana_id, titulo = :titulo,"
                 " descripcion = :descripcion, tipo = :tipo, fecha = :fecha,"
                 " hora_inicio = :hora_inicio, hora_fin = :hora_fin, aula = :aula,"
-                " estado = :estado, tema = :tema, asignatura = :asignatura, ajuste_inclusion = :ajuste_inclusion,"
+                " curso_id = :curso_id, estado = :estado, tema = :tema, asignatura = :asignatura, ajuste_inclusion = :ajuste_inclusion,"
                 " detalle_inclusion = :detalle_inclusion,"
                 " justificacion_atraso = :justificacion_atraso,"
                 " fecha_original = :fecha_original WHERE id = :id",
                 {**datos, "id": actividad_id},
             )
-            _registrar_tema(conn, semana["parcial_id"], datos["tema"])
+            _registrar_tema(
+                conn, semana["parcial_id"], datos["tema"], datos["asignatura"]
+            )
         actualizada = conn.execute(
-            "SELECT * FROM actividades WHERE id = ?", (actividad_id,)
+            "SELECT * FROM visible_actividades WHERE id = ?", (actividad_id,)
         ).fetchone()
         return _actividad_out(actualizada, conn)
     finally:
@@ -615,9 +665,14 @@ def actualizar_actividad(
 
 @router.delete("/actividades/{actividad_id}", status_code=204)
 def eliminar_actividad(actividad_id: int, request: Request) -> None:
+    actor(request, "profesor")
     conn = _db(request)
     try:
         with conn:
+            if not conn.execute(
+                "SELECT id FROM visible_actividades WHERE id=?", (actividad_id,)
+            ).fetchone():
+                raise HTTPException(404, "actividad no encontrada")
             cur = conn.execute("DELETE FROM actividades WHERE id = ?", (actividad_id,))
             if cur.rowcount == 0:
                 raise HTTPException(status_code=404, detail="actividad no encontrada")
@@ -638,13 +693,14 @@ def importar_actividades(body: ImportRequest, request: Request) -> dict:
         with conn:  # transacción única: cualquier error revierte todo
             ids = []
             for item in body.actividades:
+                _prepare_activity(conn, request, item)
                 semana = _semana(conn, item.semana_id)
                 _validar_fecha_en_semana(semana, item.fecha)
                 cur = conn.execute(
                     "INSERT INTO actividades (semana_id, titulo, descripcion, tipo, fecha,"
                     " hora_inicio, hora_fin, aula, estado, tema, ajuste_inclusion,"
-                    " detalle_inclusion, justificacion_atraso, fecha_original, asignatura)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    " detalle_inclusion, justificacion_atraso, fecha_original, asignatura, curso_id, profesor_id)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         item.semana_id,
                         item.titulo,
@@ -663,9 +719,11 @@ def importar_actividades(body: ImportRequest, request: Request) -> dict:
                         if item.fecha_original
                         else None,
                         item.asignatura,
+                        item.curso_id,
+                        item.profesor_id,
                     ),
                 )
-                _registrar_tema(conn, semana["parcial_id"], item.tema)
+                _registrar_tema(conn, semana["parcial_id"], item.tema, item.asignatura)
                 ids.append(cur.lastrowid)
         return {"creadas": len(ids), "ids": ids}
     finally:
@@ -699,7 +757,8 @@ def listar_temas(parcial_id: int, request: Request) -> list[dict]:
     try:
         _parcial(conn, parcial_id)
         rows = conn.execute(
-            "SELECT * FROM temas WHERE parcial_id = ? ORDER BY id", (parcial_id,)
+            "SELECT * FROM visible_temas WHERE parcial_id = ? ORDER BY id",
+            (parcial_id,),
         ).fetchall()
         return [dict(r) for r in rows]
     finally:
@@ -708,18 +767,24 @@ def listar_temas(parcial_id: int, request: Request) -> list[dict]:
 
 @router.post("/parciales/{parcial_id}/temas", response_model=TemaOut, status_code=201)
 def crear_tema(parcial_id: int, body: TemaCreate, request: Request) -> dict:
+    actor(request, "supervisor")
     conn = _db(request)
     try:
         with conn:
             _parcial(conn, parcial_id)
-            _registrar_tema(conn, parcial_id, body.nombre)
+            user = actor(request, "supervisor")
+            if user and body.asignatura not in {
+                s["name"] for s in scoped(load(conn), user)["subjects"]
+            }:
+                raise HTTPException(403, "Asignatura fuera de tu área.")
+            _registrar_tema(conn, parcial_id, body.nombre, body.asignatura, create=True)
         row = conn.execute(
-            "SELECT * FROM temas WHERE parcial_id = ? AND LOWER(TRIM(nombre)) = ?",
-            (parcial_id, body.nombre.strip().casefold()),
+            "SELECT * FROM visible_temas WHERE parcial_id = ? AND LOWER(TRIM(nombre)) = ? AND asignatura = ?",
+            (parcial_id, body.nombre.strip().casefold(), body.asignatura),
         ).fetchone()
         if row is None:
             row = conn.execute(
-                "SELECT * FROM temas WHERE parcial_id = ? ORDER BY id DESC LIMIT 1",
+                "SELECT * FROM visible_temas WHERE parcial_id = ? ORDER BY id DESC LIMIT 1",
                 (parcial_id,),
             ).fetchone()
         return dict(row)
@@ -733,22 +798,26 @@ def resumen_temas(parcial_id: int, request: Request) -> dict:
     try:
         _parcial(conn, parcial_id)
         topics = conn.execute(
-            "SELECT * FROM temas WHERE parcial_id = ? ORDER BY id", (parcial_id,)
+            "SELECT * FROM visible_temas WHERE parcial_id = ? ORDER BY id",
+            (parcial_id,),
         ).fetchall()
         acts = conn.execute(
-            "SELECT a.* FROM actividades a JOIN semanas s ON a.semana_id = s.id "
+            "SELECT a.* FROM visible_actividades a JOIN semanas s ON a.semana_id = s.id "
             "WHERE s.parcial_id = ?",
             (parcial_id,),
         ).fetchall()
         completados = 0
         for t in topics:
             related = [
-                a for a in acts if _norm_text(a["tema"]) == _norm_text(t["nombre"])
+                a
+                for a in acts
+                if _norm_text(a["tema"]) == _norm_text(t["nombre"])
+                and a["asignatura"] == t["asignatura"]
             ]
             if not related:
                 continue
             no_canceladas = [a for a in related if a["estado"] != "cancelada"]
-            if all(a["estado"] == "dictada" for a in no_canceladas):
+            if no_canceladas and all(a["estado"] == "dictada" for a in no_canceladas):
                 completados += 1
         return {"total": len(topics), "completados": completados}
     finally:
@@ -763,10 +832,11 @@ async def crear_evidencia(
     archivo: UploadFile = File(...),  # noqa: B008
     descripcion: str = Form(default=""),
 ) -> dict:
+    actor(request, "profesor")
     conn = _db(request)
     try:
         row = conn.execute(
-            "SELECT id FROM actividades WHERE id = ?", (actividad_id,)
+            "SELECT id FROM visible_actividades WHERE id = ?", (actividad_id,)
         ).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="actividad no encontrada")
@@ -815,7 +885,7 @@ async def crear_evidencia(
             )
         row = conn.execute(
             "SELECT id, actividad_id, descripcion, nombre_archivo, tipo_archivo,"
-            " tamano, registrado_en FROM evidencias WHERE id = ?",
+            " tamano, registrado_en FROM visible_evidencias WHERE id = ?",
             (cur.lastrowid,),
         ).fetchone()
         return dict(row)
@@ -829,13 +899,13 @@ def listar_evidencias(request: Request, actividad_id: int | None = None) -> list
     try:
         if actividad_id is not None:
             row = conn.execute(
-                "SELECT id FROM actividades WHERE id = ?", (actividad_id,)
+                "SELECT id FROM visible_actividades WHERE id = ?", (actividad_id,)
             ).fetchone()
             if row is None:
                 raise HTTPException(status_code=404, detail="actividad no encontrada")
         sql = (
             "SELECT id, actividad_id, descripcion, nombre_archivo, tipo_archivo,"
-            " tamano, registrado_en FROM evidencias"
+            " tamano, registrado_en FROM visible_evidencias"
         )
         params: list = []
         if actividad_id is not None:
@@ -853,7 +923,7 @@ def descargar_evidencia(evidencia_id: int, request: Request) -> Response:
     conn = _db(request)
     try:
         row = conn.execute(
-            "SELECT nombre_archivo, tipo_archivo, archivo_guardado FROM evidencias WHERE id = ?",
+            "SELECT nombre_archivo, tipo_archivo, archivo_guardado FROM visible_evidencias WHERE id = ?",
             (evidencia_id,),
         ).fetchone()
     finally:
@@ -886,16 +956,17 @@ def _reporte_parcial(parcial_id: int, request: Request) -> dict:
     try:
         _parcial(conn, parcial_id)
         topics = conn.execute(
-            "SELECT * FROM temas WHERE parcial_id = ? ORDER BY id", (parcial_id,)
+            "SELECT * FROM visible_temas WHERE parcial_id = ? ORDER BY id",
+            (parcial_id,),
         ).fetchall()
         acts = conn.execute(
-            "SELECT a.* FROM actividades a JOIN semanas s ON a.semana_id = s.id "
+            "SELECT a.* FROM visible_actividades a JOIN semanas s ON a.semana_id = s.id "
             "WHERE s.parcial_id = ? ORDER BY a.id",
             (parcial_id,),
         ).fetchall()
         ev_rows = conn.execute(
-            "SELECT e.actividad_id, COUNT(*) FROM evidencias e "
-            "JOIN actividades a ON a.id = e.actividad_id "
+            "SELECT e.actividad_id, COUNT(*) FROM visible_evidencias e "
+            "JOIN visible_actividades a ON a.id = e.actividad_id "
             "JOIN semanas s ON s.id = a.semana_id "
             "WHERE s.parcial_id = ? GROUP BY e.actividad_id",
             (parcial_id,),
@@ -904,12 +975,12 @@ def _reporte_parcial(parcial_id: int, request: Request) -> dict:
 
         topic_by_norm = {}
         for t in topics:
-            topic_by_norm.setdefault(_norm_text(t["nombre"]), t)
+            topic_by_norm.setdefault((t["asignatura"], _norm_text(t["nombre"])), t)
 
         grouped: dict[int, list] = {t["id"]: [] for t in topics}
         ungrouped: list = []
         for a in acts:
-            t = topic_by_norm.get(_norm_text(a["tema"]))
+            t = topic_by_norm.get((a["asignatura"], _norm_text(a["tema"])))
             if t is not None:
                 grouped[t["id"]].append(a)
             else:
@@ -951,7 +1022,9 @@ def _reporte_parcial(parcial_id: int, request: Request) -> dict:
                     "total_actividades": len(acts_t),
                     "documentadas": doc,
                     "no_documentadas": undoc,
-                    "ajustes_inclusion": sum(bool(a["ajuste_inclusion"]) for a in acts_t),
+                    "ajustes_inclusion": sum(
+                        bool(a["ajuste_inclusion"]) for a in acts_t
+                    ),
                     "actividades": act_list,
                 }
             )
@@ -986,7 +1059,9 @@ def _reporte_parcial(parcial_id: int, request: Request) -> dict:
                     "total_actividades": len(ungrouped),
                     "documentadas": doc,
                     "no_documentadas": undoc,
-                    "ajustes_inclusion": sum(bool(a["ajuste_inclusion"]) for a in ungrouped),
+                    "ajustes_inclusion": sum(
+                        bool(a["ajuste_inclusion"]) for a in ungrouped
+                    ),
                     "actividades": act_list,
                 }
             )
@@ -1021,3 +1096,118 @@ def reporte_parcial_temas(parcial_id: int, request: Request) -> dict:
 @router.post("/reportes/parcial/{parcial_id}")
 def reporte_parcial_alias(parcial_id: int, request: Request) -> dict:
     return _reporte_parcial(parcial_id, request)
+
+
+def _scope_views(conn, request):
+    """Vistas de lectura por conexión: todos los listados, reportes y evidencias comparten alcance."""
+    user = actor(request)
+    allowed_subjects, allowed_pairs = set(), set()
+    if user:
+        data = load(conn)
+        scoped_data = scoped(data, user)
+        allowed_subjects = {s["name"] for s in scoped_data["subjects"]}
+        names = {s["id"]: s["name"] for s in data["subjects"]}
+        allowed_pairs = {
+            (names[a["subjectId"]], a["classId"]) for a in scoped_data["assignments"]
+        }
+
+    def visible(professor, subject, course):
+        if not user or user["role"] == "administrador":
+            return 1
+        if user["role"] == "supervisor":
+            return int(subject in allowed_subjects)
+        return int(professor == user["id"] and (subject, course) in allowed_pairs)
+
+    def topic_visible(subject):
+        return int(
+            not user or user["role"] == "administrador" or subject in allowed_subjects
+        )
+
+    filters = request.query_params
+
+    def matches(professor, subject, course, topic):
+        return int(
+            all(
+                not filters.get(k) or filters[k] == v
+                for k, v in [
+                    ("profesor_id", professor),
+                    ("asignatura", subject),
+                    ("curso_id", course),
+                    ("tema", topic),
+                ]
+            )
+        )
+
+    def topic_matches(subject, topic):
+        return int(
+            all(
+                not filters.get(k) or filters[k] == v
+                for k, v in [("asignatura", subject), ("tema", topic)]
+            )
+        )
+
+    conn.create_function("activity_visible", 3, visible)
+    conn.create_function("topic_visible", 1, topic_visible)
+    conn.create_function("report_matches", 4, matches)
+    conn.create_function("topic_matches", 2, topic_matches)
+    conn.execute(
+        "CREATE TEMP VIEW visible_actividades AS SELECT * FROM main.actividades WHERE activity_visible(profesor_id,asignatura,curso_id) AND report_matches(profesor_id,asignatura,curso_id,tema)"
+    )
+    conn.execute(
+        "CREATE TEMP VIEW visible_temas AS SELECT * FROM main.temas WHERE topic_visible(asignatura) AND topic_matches(asignatura,nombre)"
+    )
+    conn.execute(
+        "CREATE TEMP VIEW visible_evidencias AS SELECT * FROM main.evidencias WHERE actividad_id IN (SELECT id FROM visible_actividades)"
+    )
+
+
+def _prepare_activity(conn, request, body, existing=False):
+    user = actor(request, "profesor")
+    if not user:
+        return
+    data = scoped(load(conn), user)
+    subject = next((s for s in data["subjects"] if s["name"] == body.asignatura), None)
+    assignments = [
+        a for a in data["assignments"] if subject and a["subjectId"] == subject["id"]
+    ]
+    if not body.curso_id and len({a["classId"] for a in assignments}) == 1:
+        body.curso_id = assignments[0]["classId"]
+    if not subject or not any(a["classId"] == body.curso_id for a in assignments):
+        raise HTTPException(403, "Selecciona una materia y curso asignados.")
+    if not body.tema.strip():
+        raise HTTPException(422, "Selecciona un tema del catálogo del supervisor.")
+    schedule = next(
+        (
+            s
+            for s in data["schedules"]
+            if s["classId"] == body.curso_id
+            and s["subjectId"] == subject["id"]
+            and s["day"] == body.fecha.weekday()
+        ),
+        None,
+    )
+    if not schedule:
+        raise HTTPException(
+            422,
+            "No existe horario para esta materia, curso y día. Solicita su registro al supervisor.",
+        )
+    room = next(
+        (
+            r
+            for r in data["rooms"]
+            if r["id"] == schedule["roomId"] and r["classId"] == body.curso_id
+        ),
+        None,
+    )
+    if not room:
+        raise HTTPException(422, "El horario no tiene un aula válida.")
+    body.profesor_id = user["id"]
+    body.hora_inicio = time.fromisoformat(schedule["start"])
+    body.hora_fin = time.fromisoformat(schedule["end"])
+    if body.aula and not any(
+        r["name"] == body.aula and r["classId"] == body.curso_id for r in data["rooms"]
+    ):
+        raise HTTPException(422, "El aula no pertenece al curso seleccionado.")
+    body.aula = body.aula or room["name"]
+    if not existing:
+        body.estado = EstadoActividad.planificada

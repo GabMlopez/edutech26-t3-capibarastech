@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/common/Icon';
 
 interface SpeechDictationProps {
@@ -16,10 +16,12 @@ interface SpeechDictationProps {
 
 interface Voice {
   lang: string;
-  processLocally: boolean;
+  processLocally?: boolean;
+  continuous: boolean;
+  interimResults: boolean;
   onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
   onend: (() => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((e: { error: string }) => void) | null;
   start: () => void;
   abort: () => void;
 }
@@ -44,15 +46,29 @@ export const SpeechDictation: React.FC<SpeechDictationProps> = ({
   const [listening, setListening] = useState(false);
   const [status, setStatus] = useState('');
   const live = useRef<Voice | null>(null);
+  const [language, setLanguage] = useState('es-EC');
+  useEffect(
+    () => () => {
+      live.current?.abort();
+    },
+    []
+  );
 
   const stop = () => {
-    try { live.current?.abort(); } catch { /* noop */ }
+    try {
+      live.current?.abort();
+    } catch {
+      /* noop */
+    }
     live.current = null;
     setListening(false);
   };
 
   const start = () => {
-    if (listening) { stop(); return; }
+    if (listening) {
+      stop();
+      return;
+    }
     const w = window as unknown as {
       SpeechRecognition?: new () => Voice;
       webkitSpeechRecognition?: new () => Voice;
@@ -62,19 +78,50 @@ export const SpeechDictation: React.FC<SpeechDictationProps> = ({
       setStatus(STATUS_LABEL);
       return;
     }
+    if (!window.isSecureContext) {
+      setStatus('El micrófono requiere HTTPS o localhost. Puedes escribir la instrucción.');
+      return;
+    }
     const recognition = new Recognition();
-    recognition.lang = 'es-EC';
+    recognition.lang = language;
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    if ('processLocally' in recognition) recognition.processLocally = false;
     // SpeechRecognition implementations vary; some cannot install an offline language pack.
-    recognition.onresult = (e) => {
-      const transcript = Array.from(e.results, (r) => r[0]?.transcript ?? '').filter(Boolean).join(' ');
+    recognition.onresult = e => {
+      const transcript = Array.from(e.results, r => r[0]?.transcript ?? '')
+        .filter(Boolean)
+        .join(' ');
       if (transcript) {
         onTranscript?.(transcript);
         onValueChange((value ? `${value} ${transcript}` : transcript).slice(0, maxLength ?? 2000));
       }
     };
-    recognition.onend = () => setListening(false);
-    recognition.onerror = () => {
-      setStatus('No se pudo dictar. Revisa permisos y el paquete local de español; puedes escribir manualmente.');
+    recognition.onend = () => {
+      setListening(false);
+      live.current = null;
+      setStatus(s =>
+        s === 'Escuchando…' ? 'Dictado finalizado. Revisa el texto antes de continuar.' : s
+      );
+    };
+    recognition.onerror = event => {
+      const messages: Record<string, string> = {
+        'not-allowed':
+          'Permiso de micrófono denegado. Autorízalo en los permisos del sitio y vuelve a pulsar Dictar.',
+        'service-not-allowed':
+          'El navegador bloqueó el servicio de voz. Revisa sus permisos o usa otro navegador compatible.',
+        'audio-capture': 'No se detectó un micrófono disponible. Revisa el dispositivo de entrada.',
+        network:
+          'El servicio de reconocimiento de voz no respondió. Revisa la conexión a Internet; puedes escribir la instrucción.',
+        'no-speech': 'No se detectó voz. Acércate al micrófono y vuelve a intentarlo.',
+        'language-not-supported':
+          'Este servicio no admite la variante elegida. Selecciona Español (España) y vuelve a intentar.',
+        aborted: 'Dictado detenido.',
+      };
+      setStatus(
+        messages[event.error] ??
+          `No se pudo dictar (${event.error || 'error desconocido'}). Puedes escribir manualmente.`
+      );
       setListening(false);
     };
     try {
@@ -90,6 +137,20 @@ export const SpeechDictation: React.FC<SpeechDictationProps> = ({
 
   return (
     <div className={`space-y-2 ${className}`}>
+      <label className="block text-xs">
+        Idioma del dictado{' '}
+        <select
+          aria-label="Idioma del dictado"
+          value={language}
+          disabled={listening}
+          onChange={e => setLanguage(e.target.value)}
+          className="rounded border bg-white p-1"
+        >
+          <option value="es-EC">Español (Ecuador)</option>
+          <option value="es-ES">Español (España)</option>
+          <option value="es-MX">Español (México)</option>
+        </select>
+      </label>
       <div className="flex items-start gap-2">
         <button
           type="button"
@@ -112,7 +173,11 @@ export const SpeechDictation: React.FC<SpeechDictationProps> = ({
           className="w-full border border-[#d4ddd4] bg-white px-3 py-2 text-xs text-[#293831] outline-none focus:border-[#176b5d] disabled:bg-[#f0f3ee]"
         />
       </div>
-      {status && <p role="status" className="text-[11px] text-[#718078]">{status}</p>}
+      {status && (
+        <p role="status" className="text-[11px] text-[#718078]">
+          {status}
+        </p>
+      )}
     </div>
   );
 };

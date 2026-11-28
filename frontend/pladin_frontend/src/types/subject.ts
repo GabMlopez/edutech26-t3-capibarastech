@@ -12,4 +12,6 @@ export interface Subject {
   }[];
   currentPartial: string;
   progressPercentage: number;
+  completedTopics?: number;
+  totalTopics?: number;
 }

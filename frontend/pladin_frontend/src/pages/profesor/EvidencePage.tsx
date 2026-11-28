@@ -26,19 +26,34 @@ export const EvidencePage: React.FC = () => {
   const [reportLoading, setReportLoading] = useState(false);
   const [reportResult, setReportResult] = useState('');
   const [reportData, setReportData] = useState<ReporteParcial | null>(null);
-  const [topicSummary, setTopicSummary] = useState<{total:number;completados:number} | null>(null);
+  const [topicSummary, setTopicSummary] = useState<{ total: number; completados: number } | null>(
+    null
+  );
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
   const [selectedEvidenceActivity, setSelectedEvidenceActivity] = useState<Activity | null>(null);
 
   const subjectOptions = [...new Set(activities.map(a => a.subjectName))];
 
   useEffect(() => {
-    activitiesService.getAll().then(setActivities).catch(e => setNotice(apiError(e), 'warning'));
-    evidenceService.getAll().then(setEvidences).catch(e => setNotice(apiError(e), 'warning'));
-    planningService.getPartials().then(data => {
-      setPartials(data);
-      setPartialId(prev => data.some(p => p.id === prev) ? prev : (data.find(p => p.isCurrent)?.id ?? data[0]?.id ?? ''));
-    }).catch(e => setNotice(apiError(e), 'warning'));
+    activitiesService
+      .getAll()
+      .then(setActivities)
+      .catch(e => setNotice(apiError(e), 'warning'));
+    evidenceService
+      .getAll()
+      .then(setEvidences)
+      .catch(e => setNotice(apiError(e), 'warning'));
+    planningService
+      .getPartials()
+      .then(data => {
+        setPartials(data);
+        setPartialId(prev =>
+          data.some(p => p.id === prev)
+            ? prev
+            : (data.find(p => p.isCurrent)?.id ?? data[0]?.id ?? '')
+        );
+      })
+      .catch(e => setNotice(apiError(e), 'warning'));
   }, [setNotice]);
   useEffect(() => {
     if (!partialId) return;
@@ -46,12 +61,26 @@ export const EvidencePage: React.FC = () => {
     setTopicSummary(null);
     setReportData(null);
     setReportResult('');
-    planningService.getTemaResumen(partialId).then(r => { if(active) setTopicSummary(r); }).catch(e => { if(active) setNotice(apiError(e), 'warning'); });
-    return () => {active = false;};
+    planningService
+      .getTemaResumen(partialId)
+      .then(r => {
+        if (active) setTopicSummary(r);
+      })
+      .catch(e => {
+        if (active) setNotice(apiError(e), 'warning');
+      });
+    return () => {
+      active = false;
+    };
   }, [partialId, setNotice]);
 
   const trackedActivities = useMemo(
-    () => activities.filter(a => (!partialId || a.partialId === partialId) && (subjectFilter === 'Todas' || a.subjectName === subjectFilter)),
+    () =>
+      activities.filter(
+        a =>
+          (!partialId || a.partialId === partialId) &&
+          (subjectFilter === 'Todas' || a.subjectName === subjectFilter)
+      ),
     [activities, subjectFilter, partialId]
   );
 
@@ -111,7 +140,8 @@ export const EvidencePage: React.FC = () => {
             Evidencias de seguimiento
           </h1>
           <p className="mt-2 text-[13px] text-[#77837c]">
-            Documenta las actividades ejecutadas y compara el avance del sílabo con las evidencias reales.
+            Documenta las actividades ejecutadas y compara el avance del sílabo con las evidencias
+            reales.
           </p>
         </div>
 
@@ -121,10 +151,14 @@ export const EvidencePage: React.FC = () => {
             disabled={reportLoading || !selectedPartial}
             className="inline-flex h-9 items-center gap-2 rounded-md border border-[#cbd4cc] bg-white px-3.5 text-xs font-semibold text-[#176b5d] hover:bg-[#edf2ec] transition-colors disabled:opacity-50"
           >
-            <Icon name="upload" size={15} /> {reportLoading ? 'Generando reporte…' : 'Generar reporte parcial'}
+            <Icon name="upload" size={15} />{' '}
+            {reportLoading ? 'Generando reporte…' : 'Generar reporte parcial'}
           </button>
           <button
-            onClick={() => { setSelectedEvidenceActivity(null); setIsRegisterOpen(true); }}
+            onClick={() => {
+              setSelectedEvidenceActivity(null);
+              setIsRegisterOpen(true);
+            }}
             className="inline-flex h-9 items-center gap-2 rounded-md bg-[#176b5d] px-4 text-xs font-semibold text-white hover:bg-[#12594d] transition-colors"
           >
             <Icon name="plus" size={15} /> Registrar evidencia
@@ -132,19 +166,51 @@ export const EvidencePage: React.FC = () => {
         </div>
       </div>
 
-      {reportResult && <p role="status" className="mt-4 rounded border border-[#176b5d]/30 bg-[#fbfcf9] p-3 text-xs text-[#315d4d]">{reportResult}</p>}
+      {reportResult && (
+        <p
+          role="status"
+          className="mt-4 rounded border border-[#176b5d]/30 bg-[#fbfcf9] p-3 text-xs text-[#315d4d]"
+        >
+          {reportResult}
+        </p>
+      )}
       {reportData && (
-        <section className="mt-4 border border-[#dce2da] bg-white p-4" aria-label="Comparación de temas y evidencias del parcial">
-          <h2 className="text-sm font-semibold text-[#1d2c25]">Seguimiento por tema y adaptación DIAC</h2>
-          <p className="mt-1 text-xs text-[#718078]">El filtro de documentación también se aplica al detalle de cada tema.</p>
+        <section
+          className="mt-4 border border-[#dce2da] bg-white p-4"
+          aria-label="Comparación de temas y evidencias del parcial"
+        >
+          <h2 className="text-sm font-semibold text-[#1d2c25]">
+            Seguimiento por tema y adaptación DIAC
+          </h2>
+          <p className="mt-1 text-xs text-[#718078]">
+            El filtro de documentación también se aplica al detalle de cada tema.
+          </p>
           <div className="mt-3 space-y-3">
             {reportData.temas.map(tema => {
-              const visible = tema.actividades.filter(a => docFilter === 'todos' || (docFilter === 'documentados' ? a.tiene_evidencia : !a.tiene_evidencia));
-              return <div key={tema.id ?? 'sin-tema'} className="border border-[#e5e9e2] p-3 text-xs">
-                <p className="font-semibold text-[#293831]">{tema.nombre}: {tema.documentadas} documentadas / {tema.no_documentadas} pendientes · {tema.ajustes_inclusion} ajustes de inclusión</p>
-                {visible.map(a => <p key={a.id} className="mt-2 text-[#46564d]">{a.titulo} · {a.tiene_evidencia ? 'Documentada' : 'Sin evidencia'}{a.ajuste_inclusion ? ` · DIAC: ${a.detalle_inclusion || 'Ajuste activado'}` : ''}</p>)}
-                {!visible.length && <p className="mt-2 text-[#89948e]">Sin actividades para este filtro.</p>}
-              </div>;
+              const visible = tema.actividades.filter(
+                a =>
+                  docFilter === 'todos' ||
+                  (docFilter === 'documentados' ? a.tiene_evidencia : !a.tiene_evidencia)
+              );
+              return (
+                <div key={tema.id ?? 'sin-tema'} className="border border-[#e5e9e2] p-3 text-xs">
+                  <p className="font-semibold text-[#293831]">
+                    {tema.nombre}: {tema.documentadas} documentadas / {tema.no_documentadas}{' '}
+                    pendientes · {tema.ajustes_inclusion} ajustes de inclusión
+                  </p>
+                  {visible.map(a => (
+                    <p key={a.id} className="mt-2 text-[#46564d]">
+                      {a.titulo} · {a.tiene_evidencia ? 'Documentada' : 'Sin evidencia'}
+                      {a.ajuste_inclusion
+                        ? ` · DIAC: ${a.detalle_inclusion || 'Ajuste activado'}`
+                        : ''}
+                    </p>
+                  ))}
+                  {!visible.length && (
+                    <p className="mt-2 text-[#89948e]">Sin actividades para este filtro.</p>
+                  )}
+                </div>
+              );
             })}
           </div>
         </section>
@@ -161,7 +227,9 @@ export const EvidencePage: React.FC = () => {
           >
             <option value="Todas">Todas las materias</option>
             {subjectOptions.map(s => (
-              <option key={s} value={s}>{s}</option>
+              <option key={s} value={s}>
+                {s}
+              </option>
             ))}
           </select>
         </label>
@@ -174,13 +242,18 @@ export const EvidencePage: React.FC = () => {
             className="mt-1.5 w-full border border-[#d4ddd4] bg-white px-3 py-2 text-xs text-[#293831] outline-none focus:border-[#176b5d] sm:w-80"
           >
             {partials.map(p => (
-              <option key={p.id} value={p.id}>{p.name}</option>
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
             ))}
           </select>
         </label>
       </div>
 
-      <p role="status" className="mt-4 text-xs text-[#46564d]">Temas del parcial completados: {topicSummary ? `${topicSummary.completados}/${topicSummary.total}` : 'No disponibles'}</p>
+      <p role="status" className="mt-4 text-xs text-[#46564d]">
+        Temas del parcial completados:{' '}
+        {topicSummary ? `${topicSummary.completados}/${topicSummary.total}` : 'No disponibles'}
+      </p>
       {/* Documented / undocumented counts */}
       <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="border border-[#dce2da] bg-[#fbfcf9] p-4">
@@ -224,76 +297,106 @@ export const EvidencePage: React.FC = () => {
           ))}
         </div>
 
-        {docFilter !== 'documentados' && <div className="divide-y divide-[#e5e9e2] border border-[#dce2da] bg-[#fbfcf9]">
-          {pendingActivities.map(a => <div key={a.id} className="flex items-center justify-between gap-3 p-4 text-xs">
-            <span><strong>{a.title}</strong> · {a.date} · {a.tema || 'Sin tema'}</span>
-            <button type="button" className="shrink-0 font-semibold text-[#176b5d] underline" onClick={() => { setSelectedEvidenceActivity(a); setIsRegisterOpen(true); }}>Cargar evidencia</button>
-          </div>)}
-          {!pendingActivities.length && <p className="p-4 text-xs">No hay actividades sin evidencia en este filtro.</p>}
-        </div>}
-        {docFilter !== 'no_documentados' && <div className="divide-y divide-[#e5e9e2] border border-[#dce2da] bg-[#fbfcf9]">
-          {visibleEvidences.length ? (
-            visibleEvidences.map(evi => (
-              <div key={evi.id} className="p-4 transition-colors hover:bg-[#f8faf6]">
-                <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="rounded bg-[#edf3ee] px-2 py-0.5 text-[10px] font-semibold text-[#176b5d]">
-                        {evi.actividadType ?? 'Actividad'}
-                      </span>
-                      <span className="text-xs font-semibold text-[#718078]">
-                        {evi.subjectName ?? 'Sin asignatura'}
-                      </span>
-                      <span className="text-xs text-[#89948e]">· {evi.date ?? ''}</span>
-                    </div>
-                    <h3 className="mt-1 text-sm font-semibold text-[#1d2c25]">
-                      {evi.actividadTitulo ?? 'Actividad'}
-                    </h3>
-                  </div>
-
-                  <span
-                    className={`inline-flex rounded px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider ${
-                      evi.status === 'Registrada'
-                        ? 'border border-[#39745f] bg-[#e7f2ed] text-[#245946]'
-                        : 'border border-[#c18a43] bg-[#fcf6ee] text-[#86591e]'
-                    }`}
-                  >
-                    {evi.status}
-                  </span>
-                </div>
-
-                {evi.descripcion && (
-                  <p className="mt-2 text-xs leading-relaxed text-[#41534b]">
-                    {evi.descripcion}
-                  </p>
-                )}
-
-                {evi.nombreArchivo && (
-                  <div className="mt-3 flex items-center gap-2 text-xs text-[#52635a]">
-                    <Icon name="file-text" size={14} />
-                    <button type="button" className="font-medium underline" onClick={async () => {
-                      try {
-                        const blob = await evidenceService.download(evi.id);
-                        const url = URL.createObjectURL(blob);
-                        const link = document.createElement('a'); link.href = url; link.download = evi.nombreArchivo;
-                        link.click(); setTimeout(() => URL.revokeObjectURL(url), 60000);
-                      } catch (e) { setNotice(apiError(e), 'warning'); }
-                    }}>{evi.nombreArchivo}</button>
-                    <span className="text-[10px] text-[#89948e]">{evi.tamano ? `${(evi.tamano / 1024).toFixed(0)} KB` : ''}</span>
-                  </div>
-                )}
-
-                <p className="mt-2 text-[10px] text-[#89948e]">
-                  Registrado el {evi.registradoEn}
-                </p>
+        {docFilter !== 'documentados' && (
+          <div className="divide-y divide-[#e5e9e2] border border-[#dce2da] bg-[#fbfcf9]">
+            {pendingActivities.map(a => (
+              <div key={a.id} className="flex items-center justify-between gap-3 p-4 text-xs">
+                <span>
+                  <strong>{a.title}</strong> · {a.date} · {a.tema || 'Sin tema'}
+                </span>
+                <button
+                  type="button"
+                  className="shrink-0 font-semibold text-[#176b5d] rounded border border-[#cbd4cc] bg-[#edf3ee] px-3 py-1.5 text-[#176b5d]"
+                  onClick={() => {
+                    setSelectedEvidenceActivity(a);
+                    setIsRegisterOpen(true);
+                  }}
+                >
+                  Cargar evidencia
+                </button>
               </div>
-            ))
-          ) : (
-            <div className="p-12 text-center text-xs text-[#89948e]">
-              No hay evidencias registradas para el filtro seleccionado.
-            </div>
-          )}
-        </div>}
+            ))}
+            {!pendingActivities.length && (
+              <p className="p-4 text-xs">No hay actividades sin evidencia en este filtro.</p>
+            )}
+          </div>
+        )}
+        {docFilter !== 'no_documentados' && (
+          <div className="divide-y divide-[#e5e9e2] border border-[#dce2da] bg-[#fbfcf9]">
+            {visibleEvidences.length ? (
+              visibleEvidences.map(evi => (
+                <div key={evi.id} className="p-4 transition-colors hover:bg-[#f8faf6]">
+                  <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="rounded bg-[#edf3ee] px-2 py-0.5 text-[10px] font-semibold text-[#176b5d]">
+                          {evi.actividadType ?? 'Actividad'}
+                        </span>
+                        <span className="text-xs font-semibold text-[#718078]">
+                          {evi.subjectName ?? 'Sin asignatura'}
+                        </span>
+                        <span className="text-xs text-[#89948e]">· {evi.date ?? ''}</span>
+                      </div>
+                      <h3 className="mt-1 text-sm font-semibold text-[#1d2c25]">
+                        {evi.actividadTitulo ?? 'Actividad'}
+                      </h3>
+                    </div>
+
+                    <span
+                      className={`inline-flex rounded px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider ${
+                        evi.status === 'Registrada'
+                          ? 'border border-[#39745f] bg-[#e7f2ed] text-[#245946]'
+                          : 'border border-[#c18a43] bg-[#fcf6ee] text-[#86591e]'
+                      }`}
+                    >
+                      {evi.status}
+                    </span>
+                  </div>
+
+                  {evi.descripcion && (
+                    <p className="mt-2 text-xs leading-relaxed text-[#41534b]">{evi.descripcion}</p>
+                  )}
+
+                  {evi.nombreArchivo && (
+                    <div className="mt-3 flex items-center gap-2 text-xs text-[#52635a]">
+                      <Icon name="file-text" size={14} />
+                      <button
+                        type="button"
+                        className="font-medium rounded border border-[#cbd4cc] bg-[#edf3ee] px-3 py-1.5 text-[#176b5d]"
+                        onClick={async () => {
+                          try {
+                            const blob = await evidenceService.download(evi.id);
+                            const url = URL.createObjectURL(blob);
+                            const link = document.createElement('a');
+                            link.href = url;
+                            link.download = evi.nombreArchivo;
+                            link.click();
+                            setTimeout(() => URL.revokeObjectURL(url), 60000);
+                          } catch (e) {
+                            setNotice(apiError(e), 'warning');
+                          }
+                        }}
+                      >
+                        {evi.nombreArchivo}
+                      </button>
+                      <span className="text-[10px] text-[#89948e]">
+                        {evi.tamano ? `${(evi.tamano / 1024).toFixed(0)} KB` : ''}
+                      </span>
+                    </div>
+                  )}
+
+                  <p className="mt-2 text-[10px] text-[#89948e]">
+                    Registrado el {evi.registradoEn}
+                  </p>
+                </div>
+              ))
+            ) : (
+              <div className="p-12 text-center text-xs text-[#89948e]">
+                No hay evidencias registradas para el filtro seleccionado.
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Evidence register modal (real backend upload + dictated description) */}
@@ -306,8 +409,14 @@ export const EvidencePage: React.FC = () => {
           setIsRegisterOpen(false);
           setReportData(null);
           setReportResult('');
-          activitiesService.getAll().then(setActivities).catch(() => undefined);
-          evidenceService.getAll().then(setEvidences).catch(() => undefined);
+          activitiesService
+            .getAll()
+            .then(setActivities)
+            .catch(() => undefined);
+          evidenceService
+            .getAll()
+            .then(setEvidences)
+            .catch(() => undefined);
           setNotice('Evidencia registrada correctamente.', 'success');
         }}
       />

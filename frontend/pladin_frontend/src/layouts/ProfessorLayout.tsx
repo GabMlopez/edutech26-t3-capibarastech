@@ -27,7 +27,10 @@ export interface LayoutContextType {
 export const ProfessorLayout: React.FC = () => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
-  const [notice, setNoticeState] = useState<{ message: string; type?: 'info' | 'warning' | 'success' } | null>(null);
+  const [notice, setNoticeState] = useState<{
+    message: string;
+    type?: 'info' | 'warning' | 'success';
+  } | null>(null);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   // Global modals
@@ -44,9 +47,12 @@ export const ProfessorLayout: React.FC = () => {
     notificationsService.getUnreadCount().then(setUnreadNotifications);
   }, [refreshKey]);
 
-  const showNotice = useCallback((message: string, type: 'info' | 'warning' | 'success' = 'info') => {
-    setNoticeState({ message, type });
-  }, []);
+  const showNotice = useCallback(
+    (message: string, type: 'info' | 'warning' | 'success' = 'info') => {
+      setNoticeState({ message, type });
+    },
+    []
+  );
 
   const handleToggleSidebar = () => {
     if (window.innerWidth < 768) {
@@ -62,10 +68,16 @@ export const ProfessorLayout: React.FC = () => {
     setRefreshKey(prev => prev + 1);
   };
 
-  const handleSaveDelayJustification = async (activityId: string, reason: string, justification: string) => {
-    const updated = await activitiesService.justifyDelay(activityId, reason, justification).catch(e => { showNotice(e.message, 'warning'); return null; });
+  const handleSaveDelayJustification = async (
+    activityId: string,
+    reason: string,
+    justification: string
+  ) => {
+    const updated = await activitiesService.justifyDelay(activityId, reason, justification);
     if (updated) {
-      showNotice(`Atraso justificado. La actividad se mantiene como red hasta la confirmación de replanificación.`);
+      showNotice(
+        `Atraso justificado. La actividad se mantiene como red hasta la confirmación de replanificación.`
+      );
       setRefreshKey(prev => prev + 1);
     }
   };
@@ -95,10 +107,7 @@ export const ProfessorLayout: React.FC = () => {
       />
 
       <main className="min-w-0 flex-1 flex flex-col transition-all duration-200">
-        <Header
-          onToggleSidebar={handleToggleSidebar}
-          unreadCount={unreadNotifications}
-        />
+        <Header onToggleSidebar={handleToggleSidebar} unreadCount={unreadNotifications} />
 
         <div className="flex-1">
           <div className="mx-auto max-w-[1450px] px-4 py-6 md:px-8 md:py-8">
@@ -174,7 +183,14 @@ export const ProfessorLayout: React.FC = () => {
         }}
       />
 
-      <Modal isOpen={isAIAssistantOpen} onClose={() => setIsAIAssistantOpen(false)} title="Guía de Pladin" category="Navegación"><Guide /></Modal>
+      <Modal
+        isOpen={isAIAssistantOpen}
+        onClose={() => setIsAIAssistantOpen(false)}
+        title="Guía de Pladin"
+        category="Navegación"
+      >
+        <Guide />
+      </Modal>
     </div>
   );
 };

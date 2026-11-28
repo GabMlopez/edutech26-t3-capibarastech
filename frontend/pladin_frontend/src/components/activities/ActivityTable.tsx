@@ -32,7 +32,12 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
   const filteredActivities = useMemo(() => {
     return activities.filter(a => {
       if (selectedSubject !== 'Todas' && a.subjectName !== selectedSubject) return false;
-      if (selectedCourse !== 'Todos' && `${a.courseName} · ${a.parallel}` !== selectedCourse && a.courseName !== selectedCourse) return false;
+      if (
+        selectedCourse !== 'Todos' &&
+        `${a.courseName} · ${a.parallel}` !== selectedCourse &&
+        a.courseName !== selectedCourse
+      )
+        return false;
       if (selectedType !== 'Todas' && a.type !== selectedType) return false;
       if (selectedStatus !== 'Todas' && a.status !== selectedStatus) return false;
       if (searchQuery.trim()) {
@@ -67,17 +72,37 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
             />
           </div>
 
-          <select value={selectedSubject} onChange={e => setSelectedSubject(e.target.value)} className="border border-[#d7ded6] bg-white px-3 py-2 text-xs text-[#293831] outline-none focus:border-[#176b5d]">
+          <select
+            value={selectedSubject}
+            onChange={e => setSelectedSubject(e.target.value)}
+            className="border border-[#d7ded6] bg-white px-3 py-2 text-xs text-[#293831] outline-none focus:border-[#176b5d]"
+          >
             <option value="Todas">Todas las materias</option>
-            {[...new Set(activities.map(a => a.subjectName))].map(name => <option key={name} value={name}>{name}</option>)}
+            {[...new Set(activities.map(a => a.subjectName))].map(name => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
           </select>
 
-          <select value={selectedCourse} onChange={e => setSelectedCourse(e.target.value)} className="border border-[#d7ded6] bg-white px-3 py-2 text-xs text-[#293831] outline-none focus:border-[#176b5d]">
+          <select
+            value={selectedCourse}
+            onChange={e => setSelectedCourse(e.target.value)}
+            className="border border-[#d7ded6] bg-white px-3 py-2 text-xs text-[#293831] outline-none focus:border-[#176b5d]"
+          >
             <option value="Todos">Todos los cursos</option>
-            {[...new Set(activities.map(a => a.courseName))].map(name => <option key={name} value={name}>{name}</option>)}
+            {[...new Set(activities.map(a => a.courseName))].map(name => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
           </select>
 
-          <select value={selectedType} onChange={e => setSelectedType(e.target.value as ActivityType | 'Todas')} className="border border-[#d7ded6] bg-white px-3 py-2 text-xs text-[#293831] outline-none focus:border-[#176b5d]">
+          <select
+            value={selectedType}
+            onChange={e => setSelectedType(e.target.value as ActivityType | 'Todas')}
+            className="border border-[#d7ded6] bg-white px-3 py-2 text-xs text-[#293831] outline-none focus:border-[#176b5d]"
+          >
             <option value="Todas">Todos los tipos</option>
             <option value="Clase">Clase</option>
             <option value="Deber">Deber</option>
@@ -87,7 +112,11 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
             <option value="Tutoría">Tutoría</option>
           </select>
 
-          <select value={selectedStatus} onChange={e => setSelectedStatus(e.target.value as ActivityStatus | 'Todas')} className="border border-[#d7ded6] bg-white px-3 py-2 text-xs text-[#293831] outline-none focus:border-[#176b5d]">
+          <select
+            value={selectedStatus}
+            onChange={e => setSelectedStatus(e.target.value as ActivityStatus | 'Todas')}
+            className="border border-[#d7ded6] bg-white px-3 py-2 text-xs text-[#293831] outline-none focus:border-[#176b5d]"
+          >
             <option value="Todas">Todos los estados</option>
             <option value="Programada">Programada</option>
             <option value="Reprogramada">Reprogramada</option>
@@ -129,11 +158,15 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
                   </td>
                   <td className="p-3 whitespace-nowrap">
                     <p className="font-medium text-[#293831]">{act.subjectName}</p>
-                    <p className="text-[10px] text-[#718078]">{act.courseName} · {act.parallel}</p>
+                    <p className="text-[10px] text-[#718078]">
+                      {act.courseName} · {act.parallel}
+                    </p>
                   </td>
                   <td className="p-3 whitespace-nowrap">
                     <p className="font-medium text-[#293831]">{act.date}</p>
-                    <p className="text-[10px] text-[#718078]">{act.startTime} – {act.endTime}</p>
+                    <p className="text-[10px] text-[#718078]">
+                      {act.startTime} – {act.endTime}
+                    </p>
                   </td>
                   <td className="p-3 text-[#46564d] whitespace-nowrap">{act.classroom}</td>
                   <td className="p-3 whitespace-nowrap">
@@ -154,9 +187,31 @@ export const ActivityTable: React.FC<ActivityTableProps> = ({
                       >
                         <Icon name="edit" size={13} />
                       </button>
-                      {onRegisterEvidence && <button onClick={() => onRegisterEvidence(act)} className="text-[#176b5d] underline">Evidencia</button>}
-                      {onJustifyDelay && <button onClick={() => onJustifyDelay(act)} className="text-[#a16d37] underline">Atraso</button>}
-                      <button onClick={() => { if (window.confirm('¿Eliminar esta actividad de manera permanente?')) onDelete(act.id); }} className="text-red-700 underline">Eliminar</button>
+                      {onRegisterEvidence && (
+                        <button
+                          onClick={() => onRegisterEvidence(act)}
+                          className="text-[#176b5d] rounded border border-[#cbd4cc] bg-[#edf3ee] px-3 py-1.5 text-[#176b5d]"
+                        >
+                          Evidencia
+                        </button>
+                      )}
+                      {onJustifyDelay && (
+                        <button
+                          onClick={() => onJustifyDelay(act)}
+                          className="text-[#a16d37] rounded border border-[#cbd4cc] bg-[#edf3ee] px-3 py-1.5 text-[#176b5d]"
+                        >
+                          Atraso
+                        </button>
+                      )}
+                      <button
+                        onClick={() => {
+                          if (window.confirm('¿Eliminar esta actividad de manera permanente?'))
+                            onDelete(act.id);
+                        }}
+                        className="text-red-700 rounded border border-[#cbd4cc] bg-[#edf3ee] px-3 py-1.5 text-[#176b5d]"
+                      >
+                        Eliminar
+                      </button>
                     </div>
                   </td>
                 </tr>

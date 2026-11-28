@@ -2,6 +2,8 @@ import { api } from './client';
 
 export interface AIPromptRequest {
   parcialId: number;
+  subject: string;
+  courseId: string;
   topic: string;
 
   /** Rango horario sugerido para la semana de actividades generadas. */
@@ -30,10 +32,10 @@ export interface AIWeeklyPlan {
   items: AIWeeklyPlanItem[];
   /** La generación siempre exige confirmación explícita antes de cualquier escritura. */
   requiereConfirmacion: true;
-  fuente: 'n8n';
+  fuente: string;
 }
 
-const PLAN_ENDPOINT = '/integraciones/n8n/planificar';
+const PLAN_ENDPOINT = '/api/v1/academico/planificar';
 
 /**
  * Genera una propuesta semanal de actividades a partir del tema, el rango horario
@@ -44,19 +46,45 @@ export const aiAssistantService = {
   async generateWeeklyPlan(request: AIPromptRequest): Promise<AIWeeklyPlan> {
     const res = await api<AIWeeklyPlan>(PLAN_ENDPOINT, {
       method: 'POST',
-      body: JSON.stringify({ parcial_id: request.parcialId, tema: request.topic,
-        desde: request.startDate, hasta: request.endDate,
-        hora_inicio: request.startTime, hora_fin: request.endTime }),
+      body: JSON.stringify({
+        parcial_id: request.parcialId,
+        tema: request.topic,
+        asignatura: request.subject,
+        curso_id: request.courseId,
+        desde: request.startDate,
+        hasta: request.endDate,
+        hora_inicio: request.startTime,
+        hora_fin: request.endTime,
+      }),
     });
-    const payload = res as AIWeeklyPlan & { aplicado?: boolean; decision?: string; actividades?: AIWeeklyPlanItem[] };
-    if (payload?.aplicado !== false || payload.decision !== 'propuesta' || !Array.isArray(payload.actividades)) {
+    const payload = res as AIWeeklyPlan & {
+      aplicado?: boolean;
+      decision?: string;
+      actividades?: AIWeeklyPlanItem[];
+    };
+    if (
+      payload?.aplicado !== false ||
+      payload.decision !== 'propuesta' ||
+      !Array.isArray(payload.actividades)
+    ) {
       throw new Error('La generación devolvió una propuesta inválida.');
     }
     const proposed = payload.actividades;
     if (proposed.length === 0) {
       throw new Error('La generación no encontró actividades para el rango solicitado.');
     }
-    if (proposed.some(item => !item || !item.titulo || !item.fecha || !item.tipo || !item.hora_inicio || !item.hora_fin || typeof item.descripcion !== 'string')) {
+    if (
+      proposed.some(
+        item =>
+          !item ||
+          !item.titulo ||
+          !item.fecha ||
+          !item.tipo ||
+          !item.hora_inicio ||
+          !item.hora_fin ||
+          typeof item.descripcion !== 'string'
+      )
+    ) {
       throw new Error('La propuesta del webhook carece de campos obligatorios; no se guardó nada.');
     }
     const items = proposed.map((item, i) => ({
@@ -64,6 +92,12 @@ export const aiAssistantService = {
       id: String(item.id ?? `propuesta-${i}`),
       selected: true,
     }));
-    return { id: res.id ?? '', topic: res.topic ?? request.topic, items, requiereConfirmacion: true, fuente: 'n8n' };
+    return {
+      id: res.id ?? '',
+      topic: res.topic ?? request.topic,
+      items,
+      requiereConfirmacion: true,
+      fuente: res.fuente ?? 'propuesta',
+    };
   },
 };

@@ -71,6 +71,9 @@ def actividad(semana_id, /, **campos):
 
 
 def test_actividad_campos_nuevos(client, semana):
+    client.post(
+        f"/api/v1/parciales/{semana['parcial_id']}/temas", json={"nombre": "Fracciones"}
+    )
     payload = actividad(
         semana["id"],
         tema="Fracciones",
@@ -94,6 +97,9 @@ def test_actividad_campos_nuevos(client, semana):
 
 def test_actividad_campos_default_y_update(client, semana):
     sid = semana["id"]
+    client.post(
+        f"/api/v1/parciales/{semana['parcial_id']}/temas", json={"nombre": "Ecuaciones"}
+    )
     nueva = client.post("/api/v1/actividades", json=actividad(sid)).json()
     assert nueva["tema"] == ""
     assert nueva["ajuste_inclusion"] is False
@@ -108,6 +114,9 @@ def test_actividad_campos_default_y_update(client, semana):
 
 def test_importar_campos_nuevos(client, semana):
     sid = semana["id"]
+    client.post(
+        f"/api/v1/parciales/{semana['parcial_id']}/temas", json={"nombre": "Importado"}
+    )
     payload = {"actividades": [actividad(sid, tema="Importado", ajuste_inclusion=True)]}
     assert client.post("/api/v1/actividades/importar", json=payload).status_code == 422
     assert client.get("/api/v1/actividades").json()["total"] == 0
@@ -240,12 +249,17 @@ def test_temas_create_list_resumen(client, parcial):
     assert resumen2["completados"] == 1
 
 
-def test_temas_auto_register(client, parcial):
+def test_actividades_no_crean_temas(client, parcial):
     pid = parcial["id"]
     semana = client.get(f"/api/v1/parciales/{pid}/semanas").json()[0]
-    client.post("/api/v1/actividades", json=actividad(semana["id"], tema="NuevoTema"))
+    assert (
+        client.post(
+            "/api/v1/actividades", json=actividad(semana["id"], tema="NuevoTema")
+        ).status_code
+        == 422
+    )
     temas = client.get(f"/api/v1/parciales/{pid}/temas").json()
-    assert any(t["nombre"] == "NuevoTema" for t in temas)
+    assert not any(t["nombre"] == "NuevoTema" for t in temas)
 
 
 def test_holiday_alerts_3_and_7(client):
@@ -430,7 +444,13 @@ def test_reporte_parcial(client, parcial):
     )
     client.post(
         "/api/v1/actividades",
-        json=actividad(semana["id"], tema="Fracciones", titulo="NoDoc", ajuste_inclusion=True, detalle_inclusion="Lectura guiada"),
+        json=actividad(
+            semana["id"],
+            tema="Fracciones",
+            titulo="NoDoc",
+            ajuste_inclusion=True,
+            detalle_inclusion="Lectura guiada",
+        ),
     )
     r = client.get(f"/api/v1/parciales/{pid}/reporte")
     assert r.status_code == 200

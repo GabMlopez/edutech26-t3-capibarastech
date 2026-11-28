@@ -8,7 +8,7 @@ import { coursesService } from '@/services/api/courses.service';
 import { LayoutContextType } from '@/layouts/ProfessorLayout';
 
 export const AcademicManagementPage: React.FC = () => {
-  const { openImportModal } = useOutletContext<LayoutContextType>();
+  const { openImportModal, setNotice } = useOutletContext<LayoutContextType>();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const tabParam = searchParams.get('tab');
@@ -28,8 +28,14 @@ export const AcademicManagementPage: React.FC = () => {
   }, [tabParam]);
 
   useEffect(() => {
-    subjectsService.getAll().then(setSubjects);
-    coursesService.getAll().then(setCourses);
+    subjectsService
+      .getAll()
+      .then(setSubjects)
+      .catch(e => setNotice(e.message, 'warning'));
+    coursesService
+      .getAll()
+      .then(setCourses)
+      .catch(e => setNotice(e.message, 'warning'));
   }, []);
 
   const handleTabChange = (tab: 'asignaturas' | 'cursos') => {
@@ -138,12 +144,14 @@ export const AcademicManagementPage: React.FC = () => {
                 <div className="mt-5">
                   <div className="flex justify-between text-xs">
                     <span className="text-[#718078]">Cumplimiento del sílabo</span>
-                    <span className="font-semibold text-[#176b5d]">{sub.progressPercentage}%</span>
+                    <span className="font-semibold text-[#176b5d]">
+                      {sub.completedTopics ?? 0}/{sub.totalTopics ?? 0} temas
+                    </span>
                   </div>
                   <div className="mt-2 h-2 w-full bg-[#e3e8e1]">
                     <div
                       className="h-full bg-[#176b5d]"
-                      style={{ width: `${sub.progressPercentage}%` }}
+                      style={{ width: `${sub.completedTopics ?? 0}/{sub.totalTopics??0} temas` }}
                     />
                   </div>
                 </div>
@@ -153,13 +161,13 @@ export const AcademicManagementPage: React.FC = () => {
               <div className="mt-6 flex items-center justify-between border-t border-[#e5e9e2] pt-4 text-xs">
                 <Link
                   to="/profesor/planificaciones"
-                  className="font-semibold text-[#176b5d] hover:underline"
+                  className="font-semibold text-[#176b5d] hover:bg-[#e2ede4]"
                 >
                   Ver planificación →
                 </Link>
                 <Link
                   to="/profesor/planificaciones/agenda"
-                  className="text-[#65766c] hover:text-[#1d2c25] hover:underline"
+                  className="text-[#65766c] hover:text-[#1d2c25] hover:bg-[#e2ede4]"
                 >
                   Actividades
                 </Link>
@@ -210,7 +218,10 @@ export const AcademicManagementPage: React.FC = () => {
                       </p>
                       <div className="mt-2 space-y-3">
                         {p.subjects.map(s => (
-                          <div key={s.subjectId} className="border border-[#e5e9e2] bg-[#f9faf7] p-3">
+                          <div
+                            key={s.subjectId}
+                            className="border border-[#e5e9e2] bg-[#f9faf7] p-3"
+                          >
                             <div className="flex items-center justify-between text-xs font-semibold">
                               <span className="text-[#202b28]">{s.subjectName}</span>
                               <span className="text-[#176b5d]">{s.progressPercentage}% avance</span>
@@ -229,7 +240,7 @@ export const AcademicManagementPage: React.FC = () => {
                     <div className="mt-5 flex justify-end">
                       <Link
                         to="/profesor/planificaciones"
-                        className="text-xs font-semibold text-[#176b5d] hover:underline"
+                        className="text-xs font-semibold text-[#176b5d] hover:bg-[#e2ede4]"
                       >
                         Acceder a la planificación →
                       </Link>
