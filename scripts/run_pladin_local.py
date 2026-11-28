@@ -363,6 +363,9 @@ def main():
             "PLADIN_DB_PATH": str(db),
             "PLADIN_N8N_REPLAN_URL": replan_hook,
             "PLADIN_N8N_REPLAN_KEY": hook_key,
+            "PLADIN_N8N_CHAT_URL": chat_hook,
+            "PLADIN_N8N_GENERAR_URL": weekly_hook,
+            "PLADIN_N8N_WORKFLOW_KEY": hook_key,
             "PLADIN_WHATSAPP_ENABLED": "false",
         }
         children.append(
@@ -391,7 +394,9 @@ def main():
         wait(report_hook, protected=True)
         wait(weekly_hook, protected=True)
         if args.seed:
-            seed(api, key)
+            from seed_demo_data import seed_demo_data
+
+            seed_demo_data(db)
         if not (FRONT / "node_modules").exists():
             print("Instalando dependencias del frontend (npm ci)…", flush=True)
             sp.run([NPM, "ci"], cwd=FRONT, check=True)

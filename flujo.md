@@ -41,6 +41,20 @@ Todas las cuentas demostrativas usan `PladinDemo#2026`.
 6. En el asistente conversacional, pregunta por la planificación: el flujo de
    n8n consulta Ollama local con el modelo `qwen2.5:3b`.
 
+## Qué abrir en esta laptop
+
+Para presentar la instancia de desarrollo que usa la base local recién
+preparada, abre `http://127.0.0.1:5173/login`. Si no está levantada, ejecuta
+`.venv/bin/python scripts/run_pladin_local.py --seed` desde la raíz; esa opción
+usa `data/pladin.sqlite3` y carga el mismo catálogo y actividades de demo.
+También está disponible el stack dockerizado en `http://localhost:8080`; no
+confundas los puertos porque cada instancia tiene su propio almacenamiento.
+
+Inicia sesión con el supervisor `supervisor@pladin.test` o el profesor
+`profesor@pladin.test`; ambos usan `PladinDemo#2026`. Para recorrer todo el
+catálogo, entra como administración con `admin.demo@pladin.test` y la misma
+clave. La guía de cuentas anterior contiene los demás perfiles.
+
 ## Flujos n8n incluidos
 
 | Flujo | Qué permite mostrar |

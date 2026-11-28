@@ -221,12 +221,13 @@ def seed_academic_data(conn, data):
     return partial["id"]
 
 
-def main():
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    init_db(str(DB_PATH))
-    init_automation(str(DB_PATH))
-    init_institution(str(DB_PATH))
-    conn = sqlite3.connect(DB_PATH)
+def seed_demo_data(db_path=DB_PATH):
+    db_path = Path(db_path)
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    init_db(str(db_path))
+    init_automation(str(db_path))
+    init_institution(str(db_path))
+    conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     try:
         with conn:
@@ -235,6 +236,10 @@ def main():
         print(f"Datos demo listos en parcial {partial_id}; se preservaron los datos existentes.")
     finally:
         conn.close()
+
+
+def main():
+    seed_demo_data(DB_PATH)
 
 
 if __name__ == "__main__":
