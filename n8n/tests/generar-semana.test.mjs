@@ -62,40 +62,67 @@ test('generar semana arma la solicitud de Ollama con tema, rango y semanas reale
   const out=decide('generar-semana','Preparar generación',contextoGeneracion)[0].json;
   assert.equal(out.solicitud.model,'qwen2.5:3b');
   assert.equal(typeof out.solicitud.format,'object');
-  assert.deepEqual(out.solicitud.format.properties.actividades.items.required,['titulo','tipo','fecha','hora_inicio','hora_fin']);
+  assert.deepEqual(out.solicitud.format.properties.actividades.items.required,['titulo','tipo']);
+  assert.equal(out.solicitud.format.properties.actividades.minItems,5);
+  assert.equal(out.solicitud.format.properties.actividades.maxItems,5);
+  assert.deepEqual(out.dias.map(x=>x.fecha),['2026-03-02','2026-03-03','2026-03-04','2026-03-05','2026-03-06']);
   const user=JSON.parse(out.solicitud.messages[1].content);
   assert.equal(user.tema,'Fuerza');
   assert.equal(user.desde,'2026-03-02');
   assert.deepEqual(user.semanas,[{id:1,numero:1,fecha_inicio:'2026-03-02',fecha_fin:'2026-03-08'}]);
 });
 
+const respuestaModelo=actividades=>({statusCode:200,body:{done:true,done_reason:'stop',message:{content:JSON.stringify({actividades})}}});
+const contextoDia={...contextoGeneracion,entrada:{...contextoGeneracion.entrada,desde:'2026-03-04',hasta:'2026-03-04'}};
+const preparar=ctx=>decide('generar-semana','Preparar generación',ctx)[0].json;
+const validarModelo=(actividades,ctx)=>decideConContexto('generar-semana','Validar salida del modelo',respuestaModelo(actividades),preparar(ctx));
+
+test('generar semana asigna fechas y horas verificadas sin confiar en las fechas del modelo',()=>{
+  const ctx={...contextoGeneracion,semanas:[
+    {id:11,parcial_id:1,numero:1,fecha_inicio:'2026-03-02',fecha_fin:'2026-03-04'},
+    {id:12,parcial_id:1,numero:2,fecha_inicio:'2026-03-05',fecha_fin:'2026-03-08'},
+  ],entrada:{...contextoGeneracion.entrada,feriados:['2026-03-05']}};
+  const items=[
+    {titulo:'Introducción',tipo:'clase',fecha:'2026-03-20',hora_inicio:'00:00',descripcion:'Conceptos'},
+    {titulo:'Práctica',tipo:'tarea',fecha:'2026-03-20'},
+    {titulo:'Evaluación',tipo:'prueba',fecha:'2026-03-05'},
+    {titulo:'Cierre',tipo:'leccion',fecha:'malformada'},
+  ];
+  const out=validarModelo(items,ctx);
+  assert.equal(out.statusCode,200);
+  assert.equal(out.body.aplicado,false);
+  assert.equal(out.body.decision,'propuesta');
+  assert.deepEqual(out.body.actividades.map(a=>[a.fecha,a.semana_id,a.hora_inicio,a.hora_fin]),[
+    ['2026-03-02',11,'08:00','09:30'],['2026-03-03',11,'08:00','09:30'],
+    ['2026-03-04',11,'08:00','09:30'],['2026-03-06',12,'08:00','09:30'],
+  ]);
+  assert.deepEqual(out.body.actividades.map(a=>[a.titulo,a.tipo]),items.map(a=>[a.titulo,a.tipo]));
+  assert.equal(out.body.actividades[0].descripcion,'Conceptos');
+  assert.ok(out.body.actividades.every(a=>a.estado==='planificada'&&a.tema==='Fuerza'));
+});
+
 test('generar semana valida la salida del modelo y devuelve una propuesta de solo lectura',()=>{
-  const validar=(payload,ctx)=>decideConContexto('generar-semana','Validar salida del modelo',payload,ctx);
-  const payload={statusCode:200,body:{done:true,done_reason:'stop',message:{content:JSON.stringify({actividades:[{titulo:'Fuerza inicial',tipo:'clase',fecha:'2026-03-04',hora_inicio:'08:00',hora_fin:'09:30'}]})}}};
-  const out=validar(payload,contextoGeneracion);
+  const out=validarModelo([{titulo:'Fuerza inicial',tipo:'clase'}],contextoDia);
   assert.equal(out.statusCode,200);
   assert.equal(out.body.aplicado,false);
   assert.equal(out.body.decision,'propuesta');
   assert.equal(out.body.actividades.length,1);
   assert.equal(out.body.actividades[0].semana_id,1);
+  assert.equal(out.body.actividades[0].fecha,'2026-03-04');
   assert.equal(out.body.actividades[0].estado,'planificada');
   assert.equal(out.body.actividades[0].tema,'Fuerza');
 });
 
-test('generar semana rechaza salidas del modelo invalidas sin generar propuesta',()=>{
-  const validar=(payload,ctx=contextoGeneracion)=>decideConContexto('generar-semana','Validar salida del modelo',payload,ctx);
-  const badTipo={statusCode:200,body:{done:true,done_reason:'stop',message:{content:JSON.stringify({actividades:[{titulo:'X',tipo:'pintura',fecha:'2026-03-04',hora_inicio:'08:00',hora_fin:'09:30'}]})}}};
-  assert.equal(validar(badTipo).statusCode,502);
-  const fueraDeRango={statusCode:200,body:{done:true,done_reason:'stop',message:{content:JSON.stringify({actividades:[{titulo:'X',tipo:'clase',fecha:'2026-03-20',hora_inicio:'08:00',hora_fin:'09:30'}]})}}};
-  assert.equal(validar(fueraDeRango).statusCode,502);
-  const duplicada={statusCode:200,body:{done:true,done_reason:'stop',message:{content:JSON.stringify({actividades:[{titulo:'X',tipo:'clase',fecha:'2026-03-04',hora_inicio:'08:00',hora_fin:'09:30'},{titulo:'Y',tipo:'tarea',fecha:'2026-03-04',hora_inicio:'10:00',hora_fin:'11:00'}]})}}};
-  assert.equal(validar(duplicada).statusCode,502);
+test('generar semana rechaza contenido incompleto o inválido sin inventar actividades',()=>{
+  const ctx=preparar(contextoDia);
+  const validar=payload=>decideConContexto('generar-semana','Validar salida del modelo',payload,ctx);
+  assert.equal(validarModelo([{titulo:'X',tipo:'pintura'}],contextoDia).statusCode,502);
+  assert.equal(validarModelo([{titulo:42,tipo:'clase'}],contextoDia).statusCode,502);
+  assert.equal(validarModelo([],contextoDia).statusCode,502);
+  assert.equal(validarModelo([{titulo:'X',tipo:'clase'},{titulo:'Y',tipo:'tarea'}],contextoDia).statusCode,502);
+  assert.equal(validar({statusCode:503}).statusCode,502);
   assert.equal(validar({statusCode:200,body:{done:true,done_reason:'length',message:{content:'{}'}}}).statusCode,502);
   assert.equal(validar({statusCode:200,body:{done:true,done_reason:'stop',message:{content:'no-json'}}}).statusCode,502);
-  const feriado={statusCode:200,body:{done:true,done_reason:'stop',message:{content:JSON.stringify({actividades:[{titulo:'X',tipo:'clase',fecha:'2026-03-05',hora_inicio:'08:00',hora_fin:'09:30'}]})}}};
-  assert.equal(validar(feriado,{...contextoGeneracion,entrada:{...contextoGeneracion.entrada,feriados:['2026-03-05']}}).statusCode,502);
-  const malicious={statusCode:200,body:{done:true,done_reason:'stop',message:{content:JSON.stringify({actividades:[{titulo:42,tipo:'clase',fecha:'2026-03-04',hora_inicio:'08:00',hora_fin:'09:30'}]})}}};
-  assert.equal(validar(malicious).statusCode,502);
 });
 
 test('feriados oficiales se consultan con el rango validado y se combinan con los del cliente',()=>{
@@ -126,11 +153,27 @@ test('feriados oficiales inválidos o consulta fallida bloquean la generación',
   assert.equal(validar({statusCode:200,body:{items:[]}}).continuar,true);
 });
 
-test('una propuesta en feriado oficial se rechaza aunque el cliente no haya enviado feriados',()=>{
+test('feriado oficial queda excluido del calendario aunque el modelo lo sugiera',()=>{
   const ctx=decideConContexto('generar-semana','Verificar feriados',{statusCode:200,body:{items:[{fecha:'2026-03-05',nombre:'Feriado nacional'}]}},contextoGeneracion,'Verificar semanas');
-  const preparado=decide('generar-semana','Preparar generación',ctx)[0].json;
-  const payload={statusCode:200,body:{done:true,done_reason:'stop',message:{content:JSON.stringify({actividades:[{titulo:'X',tipo:'clase',fecha:'2026-03-05',hora_inicio:'08:00',hora_fin:'09:30'}]})}}};
-  assert.equal(decideConContexto('generar-semana','Validar salida del modelo',payload,preparado).statusCode,502);
+  const preparado=preparar(ctx);
+  assert.deepEqual(preparado.dias.map(d=>d.fecha),['2026-03-02','2026-03-03','2026-03-04','2026-03-06']);
+  const out=validarModelo(['A','B','C','D'].map(titulo=>({titulo,tipo:'clase',fecha:'2026-03-05'})),ctx);
+  assert.equal(out.statusCode,200);
+  assert.deepEqual(out.body.actividades.map(a=>a.fecha),preparado.dias.map(d=>d.fecha));
+});
+
+test('sin días laborables o cobertura inequívoca no se invoca Ollama',()=>{
+  const sinDias={...contextoGeneracion,entrada:{...contextoGeneracion.entrada,desde:'2026-03-07',hasta:'2026-03-08'}};
+  assert.equal(preparar(sinDias).statusCode,422);
+  const soloFeriado={...contextoDia,entrada:{...contextoDia.entrada,feriados:['2026-03-04']}};
+  assert.equal(preparar(soloFeriado).statusCode,422);
+  const sinSemana={...contextoDia,semanas:[]};
+  assert.equal(preparar(sinSemana).statusCode,502);
+  const solapadas={...contextoDia,semanas:[contextoGeneracion.semanas[0],{...contextoGeneracion.semanas[0],id:2}]};
+  assert.equal(preparar(solapadas).statusCode,502);
+  const flow=workflow('generar-semana');
+  assert.deepEqual(flow.connections['Preparar generación'].main[0].map(x=>x.node),['¿Calendario disponible?']);
+  assert.deepEqual(flow.connections['¿Calendario disponible?'].main.map(branch=>branch.map(x=>x.node)),[['Generar propuesta con Ollama'],['Responder al cliente']]);
 });
 
 test('el grafo solo consulta FastAPI y llama a Ollama local, nunca importa ni escribe',()=>{
