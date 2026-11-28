@@ -27,6 +27,20 @@ test('el chatbot limita el tema y solo consulta SQLite para la agenda',()=>{
   assert.match(format({intencion:'calendario',actividades:[]}).body.respuesta,/No hay/);
   assert.equal(format({error:'interno'},500).body.error,undefined);
 });
+test('el asistente saluda y da el tutorial docente sin consultar la base',()=>{
+  const ask=mensaje=>decide('chatbot','Clasificar solicitud',{body:{mensaje}})[0].json;
+  const hello=ask('¡Hola!');
+  assert.equal(hello.consultar,false);
+  assert.equal(hello.respuesta.intencion,'saludo');
+  assert.ok(hello.respuesta.sugerencias.includes('Dame un tutorial'));
+  for(const mensaje of ['dame un tutorial','Hola, ¿me das un tutorial de Pladin?','¿Cómo empiezo?']) {
+    const tutorial=ask(mensaje); assert.equal(tutorial.consultar,false);
+    assert.equal(tutorial.respuesta.intencion,'tutorial');
+    assert.equal(tutorial.respuesta.destino.url,'/profesor/planificaciones');
+    assert.ok(tutorial.respuesta.pasos.length>=3);
+  }
+  assert.equal(ask('Dame un tutorial de Minecraft').respuesta.intencion,'fuera_de_alcance');
+});
 test('vista previa clasifica resultados y nunca confirma',()=>{
   const classify=(body,statusCode=200)=>decide('vista-previa-documentos','Evaluar importación',{body,statusCode})[0].json;
   assert.equal(classify({activities:[{}],errors:[]}).body.decision,'lista_para_revision');
