@@ -17,8 +17,8 @@ import sys
 import tempfile
 import time
 from datetime import datetime, timedelta
-from pathlib import Path
 from http.client import RemoteDisconnected
+from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
@@ -34,6 +34,41 @@ NPM = shutil.which("npm.cmd" if WINDOWS else "npm") or "npm"
 # Windows and macOS. Linux uses host networking and loopback.
 HOST_ALIAS = "127.0.0.1" if sys.platform.startswith("linux") else "host.docker.internal"
 N8N_HOST = "http://127.0.0.1:5678"
+OLLAMA_CONTAINER = "pladin-ollama"
+OLLAMA_MODEL = "qwen2.5:3b"
+
+
+def ensure_ollama():
+    """Start the existing model container before exposing AI-backed webhooks."""
+    result = sp.run(
+        [DOCKER, "inspect", "--format", "{{.State.Running}}", OLLAMA_CONTAINER],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode:
+        raise RuntimeError(
+            f"Falta el contenedor {OLLAMA_CONTAINER}; configúralo antes de iniciar Pladin."
+        )
+    if result.stdout.strip() != "true":
+        sp.run([DOCKER, "start", OLLAMA_CONTAINER], check=True, stdout=sp.DEVNULL)
+    for _ in range(75):
+        try:
+            with urlopen("http://127.0.0.1:11434/api/tags", timeout=2) as response:
+                if response.status == 200:
+                    models = json.loads(response.read()).get("models", [])
+                    if any(item.get("name") == OLLAMA_MODEL for item in models):
+                        return
+                    raise RuntimeError(
+                        f"Falta el modelo {OLLAMA_MODEL}; ejecuta "
+                        f"docker exec {OLLAMA_CONTAINER} ollama pull {OLLAMA_MODEL}."
+                    )
+        except (URLError, TimeoutError, ConnectionError):
+            time.sleep(0.4)
+    raise RuntimeError(
+        f"Ollama no responde en 127.0.0.1:11434; revisa docker logs {OLLAMA_CONTAINER}."
+    )
+
 
 
 def python_bin() -> str:
@@ -198,6 +233,7 @@ def main():
         raise SystemExit(
             "Docker no está en ejecución. Inicia Docker Desktop o el daemon de Docker."
         )
+    ensure_ollama()
 
     db = args.db.expanduser().resolve()
     api, web = "http://127.0.0.1:8000", "http://127.0.0.1:5173"
