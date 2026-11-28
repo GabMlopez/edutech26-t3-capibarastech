@@ -102,9 +102,9 @@ def init_automation(path):
         )
         # Curated national calendar: insert only; never overwrite a teacher's edits.
         calendario = json.loads(
-            Path(__file__).with_name("feriados_ec_2026_2029.json").read_text(
-                encoding="utf-8"
-            )
+            Path(__file__)
+            .with_name("feriados_ec_2026_2029.json")
+            .read_text(encoding="utf-8")
         )
         conn.executemany(
             "INSERT OR IGNORE INTO feriados (fecha, nombre) VALUES (?, ?)",
@@ -423,9 +423,23 @@ def aplicar_replanificacion(body: ConfirmarReplanificacion, request: Request):
     if not body.confirmar:
         raise HTTPException(status_code=422, detail="confirmación requerida")
     origen = body.fecha_no_laborable.isoformat()
-    reason = body.justificacion or body.motivo or body.justificacion_atraso or ""
+    reason = next(
+        (
+            value.strip()
+            for value in (body.justificacion, body.motivo, body.justificacion_atraso)
+            if value and value.strip()
+        ),
+        "",
+    )
     with closing(_db(request)) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
+        es_feriado = conn.execute(
+            "SELECT 1 FROM feriados WHERE fecha=?", (origen,)
+        ).fetchone()
+        if not es_feriado and not reason:
+            raise HTTPException(
+                422, "justificación requerida para eventualidad fuera del calendario"
+            )
         ids, destinos = set(), set()
         for change in body.cambios:
             day = change.fecha.isoformat()

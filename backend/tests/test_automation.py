@@ -240,7 +240,27 @@ def test_apply_replan_persists_and_rejects_stale(tmp_path):
         url = base + "/automatizacion/replanificar/aplicar"
         assert c.post(url, json=body).status_code == 422
         assert c.get(base + f"/actividades/{act['id']}").json()["fecha"] == "2026-03-05"
-        assert c.post(url, json={**body, "confirmar": True}).status_code == 200
+        assert (
+            c.post(
+                url,
+                json={
+                    **body,
+                    "confirmar": True,
+                    "justificacion": "Suspensión imprevista",
+                },
+            ).status_code
+            == 200
+        )
         saved = c.get(base + f"/actividades/{act['id']}").json()
         assert saved["fecha"] == "2026-03-06" and saved["estado"] == "reprogramada"
-        assert c.post(url, json={**body, "confirmar": True}).status_code == 409
+        assert (
+            c.post(
+                url,
+                json={
+                    **body,
+                    "confirmar": True,
+                    "justificacion": "Suspensión imprevista",
+                },
+            ).status_code
+            == 409
+        )
