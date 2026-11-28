@@ -90,6 +90,7 @@ def seed_institution(conn):
                    email="carlos@pladin.test", role="profesor", subject_id="len")
     assignments = [
         ("base", "profesor", "fis", "2a"),
+        ("profesor-fis-9a", "profesor", "fis", "9a"),
         ("ana-mat-1b", "profesor-ana", "mat", "1b"),
         ("ana-bio-1b", "profesor-ana", "bio", "1b"),
         ("carlos-len-3a", "profesor-carlos", "len", "3a"),
@@ -104,6 +105,7 @@ def seed_institution(conn):
         ("a14", "Aula 14", "2a"), ("lab-fis", "Laboratorio de Física", "2a"),
         ("aula-1b", "Aula 1B", "1b"), ("lab-bio", "Laboratorio de Ciencias", "1b"),
         ("aula-3a", "Aula 3A", "3a"), ("biblioteca-3a", "Biblioteca", "3a"),
+        ("lab-fis-9a", "Laboratorio de Ciencias · 9.º EGB", "9a"),
     ]
     for ident, name, course in room_specs:
         add_if_missing(data.setdefault("rooms", []), {
@@ -113,7 +115,7 @@ def seed_institution(conn):
     schedules = [
         ("fis", "2a", "a14"), ("mat", "1b", "aula-1b"),
         ("bio", "1b", "lab-bio"), ("len", "3a", "biblioteca-3a"),
-        ("fis", "3a", "aula-3a"),
+        ("fis", "3a", "aula-3a"), ("fis", "9a", "lab-fis-9a"),
     ]
     for subject, course, room in schedules:
         for day in range(5):
@@ -218,6 +220,39 @@ def seed_academic_data(conn, data):
                  kind, activity_date.isoformat(), schedule["start"], schedule["end"], room_name,
                  state, topics[topic_index], justification, original, course_id, professor_id),
             )
+
+    # El profesor de Física también enseña 9.º EGB A.
+    second_course_dates = [
+        weekday_on_or_before(today - timedelta(days=25 - i * 4)) for i in range(3)
+    ]
+    for topic_index, activity_date in enumerate(second_course_dates):
+        activity_date = max(date.fromisoformat(partial["fecha_inicio"]), activity_date)
+        activity_date = min(date.fromisoformat(partial["fecha_fin"]), activity_date)
+        week = conn.execute(
+            "SELECT id FROM semanas WHERE parcial_id=? AND fecha_inicio<=? AND fecha_fin>=?",
+            (partial["id"], activity_date.isoformat(), activity_date.isoformat()),
+        ).fetchone()
+        topic = TOPICS["Física"][topic_index]
+        if week is None or conn.execute(
+            "SELECT 1 FROM actividades WHERE semana_id=? AND asignatura='Física' AND tema=? AND curso_id='9a'",
+            (week["id"], topic),
+        ).fetchone():
+            continue
+        schedule = next((s for s in data["schedules"]
+                         if s["subjectId"] == "fis" and s["classId"] == "9a"
+                         and s["day"] == activity_date.weekday()), None)
+        if schedule is None:
+            continue
+        room = next((r for r in data["rooms"] if r["id"] == schedule["roomId"]), None)
+        conn.execute(
+            "INSERT INTO actividades(semana_id,asignatura,titulo,descripcion,tipo,fecha,hora_inicio,hora_fin,aula,estado,tema,curso_id,profesor_id) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (week["id"], "Física", f"Práctica 9.º EGB: {topic}",
+             f"Trabajo práctico de 9.º EGB sobre {topic}.", "clase",
+             activity_date.isoformat(), schedule["start"], schedule["end"],
+             room["name"] if room else "Laboratorio de Ciencias", "dictada",
+             topic, "9a", "profesor"),
+        )
     return partial["id"]
 
 

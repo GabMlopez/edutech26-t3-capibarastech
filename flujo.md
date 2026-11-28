@@ -21,7 +21,7 @@ Todas las cuentas demostrativas usan `PladinDemo#2026`.
 | Administración general (cuenta de demo) | `admin.demo@pladin.test` |
 | Supervisor de Física | `supervisor@pladin.test` |
 | Supervisor de Matemáticas | `supervisor.matematicas@pladin.test` |
-| Profesor de Física | `profesor@pladin.test` |
+| Profesor de Física (2.º BGU A y 9.º EGB A) | `profesor@pladin.test` |
 | Profesora de Matemáticas y Ciencias Naturales | `ana@pladin.test` |
 | Profesor de Lengua y Física | `carlos@pladin.test` |
 
