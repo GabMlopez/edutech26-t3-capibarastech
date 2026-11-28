@@ -102,7 +102,8 @@ test('el grafo solo consulta FastAPI y llama a Ollama local, nunca importa ni es
   const flow=workflow('generar-semana');
   const http=flow.nodes.filter(n=>n.type==='n8n-nodes-base.httpRequest');
   assert.deepEqual(http.map(n=>n.parameters.method),['GET','POST']);
-  assert.match(http[0].parameters.url,/^http:\/\/127\.0\.0\.1:8000\/api\/v1\/parciales\//);
+  assert.match(http[0].parameters.url,/^=\{\{\s*['"]http:\/\/127\.0\.0\.1:8000\/api\/v1\/parciales\//);
+  assert.match(http[0].parameters.url,/\$json\.entrada\.parcial_id/);
   assert.equal(http[1].parameters.url,'http://127.0.0.1:11434/api/chat');
   assert.equal(http[0].onError,'continueRegularOutput');
   assert.equal(flow.active,false);

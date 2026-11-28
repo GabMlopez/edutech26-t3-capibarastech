@@ -69,7 +69,7 @@
     {
       "parameters": {
         "method": "GET",
-        "url": "http://127.0.0.1:8000/api/v1/parciales/{{$json.entrada.parcial_id}}/semanas",
+        "url": "={{ 'http://127.0.0.1:8000/api/v1/parciales/' + $json.entrada.parcial_id + '/semanas' }}",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "options": {
