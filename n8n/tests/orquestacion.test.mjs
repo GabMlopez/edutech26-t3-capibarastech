@@ -69,3 +69,18 @@ test('n8n calcula fechas sin pedir propuestas a FastAPI',()=>{
   assert.equal(invalid.statusCode,422);
   assert.match(workflow('replanificar').nodes.find(n=>n.type.endsWith('.httpRequest')).parameters.url,/\/contexto$/);
 });
+
+
+test('WhatsApp asigna alertas por parcial y rol, sin opt-in no envía',()=>{
+  const input={fecha:'2026-03-03',habilitado:true,truncado:false,
+    items:[{tipo:'atraso',id:1,fecha:'2026-03-02',parcial_id:1},{tipo:'recordatorio',id:2,fecha:'2026-03-03',parcial_id:1},{tipo:'atraso',id:3,fecha:'2026-03-02',parcial_id:2},{tipo:'feriado',fecha:'2026-03-06',dias:3}],
+    contactos:[{parcial_id:1,rol:'docente',telefono:'+12025550101',consentimiento:true},{parcial_id:1,rol:'supervisor',telefono:'+12025550102',consentimiento:true},{parcial_id:1,rol:'docente',telefono:'+12025550103',consentimiento:false}]};
+  const run=ctx=>decide('notificaciones-whatsapp','Asignar avisos por rol',ctx);
+  const [teacher,supervisor]=run(input).map(i=>i.json);
+  assert.deepEqual(teacher.conteos,{atrasos:1,feriados:1,recordatorios:1});
+  assert.deepEqual(supervisor.conteos,{atrasos:1,feriados:1,recordatorios:0});
+  assert.equal(teacher.enviar,true);
+  assert.equal(run({...input,habilitado:false})[0].json.enviar,false);
+  assert.equal(run({...input,truncado:true})[0].json.enviar,false);
+  assert.deepEqual(run({...input,items:[]}),[]);
+});

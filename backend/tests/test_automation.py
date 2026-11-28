@@ -161,3 +161,45 @@ def test_frontend_gateway_calls_n8n(tmp_path, monkeypatch):
         finally:
             server.shutdown()
             worker.join()
+
+
+def test_whatsapp_reservation_needs_consent_and_is_unique(tmp_path, monkeypatch):
+    import json
+
+    from backend.automation import today
+
+    monkeypatch.setenv(
+        "PLADIN_WHATSAPP_CONTACTS",
+        json.dumps(
+            [
+                {
+                    "parcial_id": 1,
+                    "rol": "docente",
+                    "telefono": "+12025550101",
+                    "consentimiento": True,
+                },
+                {
+                    "parcial_id": 1,
+                    "rol": "supervisor",
+                    "telefono": "+12025550102",
+                    "consentimiento": False,
+                },
+            ]
+        ),
+    )
+    monkeypatch.setenv("PLADIN_WHATSAPP_ENABLED", "false")
+    with TestClient(
+        create_app(db_path=tmp_path / "whatsapp.db", api_key="fixture")
+    ) as c:
+        url = "/api/v1/automatizacion/whatsapp"
+        assert c.get(url + "/contexto").status_code == 401
+        c.headers["X-API-Key"] = "fixture"
+        assert len(c.get(url + "/contexto").json()["contactos"]) == 1
+        data = {"fecha": today().isoformat(), "telefono": "+12025550101"}
+        assert c.post(url + "/reservar", json=data).json() == {"reservado": False}
+        monkeypatch.setenv("PLADIN_WHATSAPP_ENABLED", "true")
+        assert c.post(
+            url + "/reservar", json={**data, "telefono": "+12025550102"}
+        ).json() == {"reservado": False}
+        assert c.post(url + "/reservar", json=data).json() == {"reservado": True}
+        assert c.post(url + "/reservar", json=data).json() == {"reservado": False}

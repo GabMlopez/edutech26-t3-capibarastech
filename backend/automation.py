@@ -4,6 +4,8 @@ import sqlite3
 from collections import Counter
 from contextlib import closing
 from datetime import date, datetime, timedelta
+from hashlib import sha256
+from typing import Literal
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener
@@ -60,11 +62,74 @@ class Replan(BaseModel):
     feriados: list[date] = Field(default_factory=list, max_length=100)
 
 
+class ContactoWhatsApp(BaseModel):
+    parcial_id: int = Field(gt=0)
+    rol: Literal["docente", "supervisor"]
+    telefono: str = Field(pattern=r"^\+[1-9][0-9]{7,14}$")
+    consentimiento: bool = Field(strict=True)
+
+
+class ReservaWhatsApp(BaseModel):
+    fecha: date
+    telefono: str = Field(pattern=r"^\+[1-9][0-9]{7,14}$")
+
+
+def _contactos_whatsapp():
+    try:
+        data = json.loads(os.getenv("PLADIN_WHATSAPP_CONTACTS", "[]"))
+        if not isinstance(data, list) or len(data) > 200:
+            raise ValueError("lista inválida")
+        return [
+            c
+            for item in data
+            if (c := ContactoWhatsApp.model_validate(item)).consentimiento
+        ]
+    except ValueError as exc:
+        raise HTTPException(
+            503, "Contactos WhatsApp no configurados correctamente"
+        ) from exc
+
+
+def _envio_whatsapp():
+    return os.getenv("PLADIN_WHATSAPP_ENABLED", "false") == "true"
+
+
 def init_automation(path):
     with closing(sqlite3.connect(path)) as conn, conn:
         conn.execute(
             "CREATE TABLE IF NOT EXISTS feriados (fecha TEXT PRIMARY KEY, nombre TEXT NOT NULL)"
         )
+
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS whatsapp_reservas (fecha TEXT NOT NULL, destinatario TEXT NOT NULL, PRIMARY KEY(fecha, destinatario))"
+        )
+
+
+@router.get("/whatsapp/contexto")
+def contexto_whatsapp(request: Request):
+    data = alertas(request)
+    return {**data, "habilitado": _envio_whatsapp(), "contactos": _contactos_whatsapp()}
+
+
+@router.post("/whatsapp/reservar")
+def reservar_whatsapp(body: ReservaWhatsApp, request: Request):
+    permitido = (
+        _envio_whatsapp()
+        and body.fecha == today()
+        and any(c.telefono == body.telefono for c in _contactos_whatsapp())
+    )
+    if not permitido:
+        return {"reservado": False}
+    destinatario = sha256(body.telefono.encode()).hexdigest()
+    with closing(_db(request)) as conn, conn:
+        reserved = (
+            conn.execute(
+                "INSERT OR IGNORE INTO whatsapp_reservas VALUES (?, ?)",
+                (body.fecha.isoformat(), destinatario),
+            ).rowcount
+            == 1
+        )
+    return {"reservado": reserved}
 
 
 @router.post("/feriados", status_code=201)
@@ -97,7 +162,7 @@ def alertas(request: Request, fecha: date | None = None):
             )
         ]
         rows = conn.execute(
-            "SELECT id,titulo,fecha,hora_inicio FROM actividades WHERE estado IN ('planificada','reprogramada') AND fecha IN (?,?,?) ORDER BY fecha,id LIMIT 501",
+            "SELECT a.id,a.titulo,a.fecha,a.hora_inicio,s.parcial_id FROM actividades a JOIN semanas s ON a.semana_id=s.id WHERE a.estado IN ('planificada','reprogramada') AND a.fecha IN (?,?,?) ORDER BY a.fecha,a.id LIMIT 501",
             (ayer, hoy, manana),
         ).fetchall()
     items.extend(

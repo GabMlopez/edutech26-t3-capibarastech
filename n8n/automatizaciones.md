@@ -42,3 +42,28 @@ La especificación, plan y tareas están en `specs/001-orquestacion-n8n/`.
 4. n8n calcula los días hábiles, excluye feriados, fines de semana y días ocupados, asigna una actividad por día y separa las que quedaron sin cupo. La API devuelve `decision`, `propuestas`, `sin_cupo` y `aplicado: false` al frontend para mostrar la propuesta. No hay escritura.
 
 El caso de presentación debe usar registros de prueba creados en FastAPI, no un calendario fijo insertado en n8n. No publicar hasta conectar la API y verificar el recorrido con el frontend.
+
+### WhatsApp Cloud: resumen diario opcional
+
+`notificaciones-whatsapp.json` consulta FastAPI a las 07:00 (Ecuador continental),
+agrupa por número y reserva un solo intento por número y día en SQLite. La
+reserva no se libera si falla el envío para evitar reintentos que dupliquen
+mensajes; `aceptado_por_meta` no significa entregado. No guarda ejecuciones.
+
+1. Desplegar el backend actualizado. Configurar `PLADIN_WHATSAPP_CONTACTS` en
+   el entorno privado como un arreglo JSON de objetos `parcial_id`, `rol`
+   (`docente` o `supervisor`), `telefono` (E.164) y `consentimiento` (booleano).
+   No versionar los contactos. Los recordatorios van al docente de su parcial;
+   los atrasos van a docente y supervisor asignados; los feriados son generales
+   para los destinatarios autorizados. No enviar nombres ni títulos de clases.
+2. Configurar los dos nodos de FastAPI con la URL HTTPS y la credencial privada
+   `X-API-Key`. En el nodo de Meta sustituir `0` por el **Phone Number ID** del
+   remitente, y asociar una credencial Header Auth `Authorization` con valor
+   `Bearer <token de Meta>`. Nunca pegar el token en el JSON del flujo ni en el chat.
+3. Aprobar en WhatsApp Manager la plantilla `pladin_alerta_diaria`, idioma `es`,
+   con cuatro variables de texto en el cuerpo, en orden: fecha, atrasos,
+   feriados y recordatorios. Ejemplo: `Resumen Pladin del {{1}}. Atrasos: {{2}}.
+   Feriados próximos: {{3}}. Recordatorios: {{4}}.`
+4. Con `PLADIN_WHATSAPP_ENABLED=false`, verificar el flujo sin enviar. Probar
+   primero con un número autorizado del equipo y activar `true` y publicar
+   solo después de validar credenciales, consentimiento y destinatarios.
