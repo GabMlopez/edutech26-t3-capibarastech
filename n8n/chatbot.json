@@ -108,8 +108,8 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.4,
       "position": [
-        940,
-        -100
+        1800,
+        -80
       ]
     },
     {
@@ -141,6 +141,99 @@
         710,
         -100
       ]
+    },
+    {
+      "id": "5fee0da5-68b1-4700-be72-88d985ad17bb",
+      "name": "Construir contexto para IA",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        -100
+      ],
+      "parameters": {
+        "jsCode": "const resultado=$input.first().json;\nconst rows=resultado.body?.actividades;\nif(resultado.statusCode!==200||resultado.body?.intencion!=='calendario'||!Array.isArray(rows)||!rows.length)return [{json:{...resultado,generar:false}}];\n// Nunca se envían mensajes libres, títulos, fechas ni nombres al modelo.\nconst estados=['planificada','reprogramada','dictada','cancelada'];\nconst tipos=['clase','tarea','leccion','evaluacion','tutoria','otro'];\nconst presentes=(values,key)=>values.filter(v=>rows.some(a=>a?.[key]===v));\nconst contexto={estados:presentes(estados,'estado'),tipos:presentes(tipos,'tipo'),vista_parcial:resultado.body.truncado===true};\nconst solicitud={model:'qwen2.5:1.5b',stream:false,keep_alive:'3m',options:{temperature:0,num_predict:64,num_ctx:1024},messages:[\n {role:'system',content:'Eres el asistente académico de Pladin. Resume en español, en una sola frase breve y sin cifras, únicamente los tipos o estados presentes en el JSON de la agenda. No digas cuántas actividades hay. Por ejemplo, si aparecen clase y tarea, puedes decir: «La agenda incluye clases y tareas». Usa frases naturales. No inventes datos, fechas ni consejos. No uses Markdown ni etiquetas.'},\n {role:'user',content:JSON.stringify(contexto)}\n]};\nreturn [{json:{...resultado,generar:true,solicitud}}];"
+      }
+    },
+    {
+      "id": "0e9194cb-77e2-4148-a0cb-9ccaf00ae263",
+      "name": "¿Hay agenda para resumir?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1140,
+        -100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "09a08efd-3c79-4caf-83ae-5327f4172e66",
+              "leftValue": "={{ $json.generar }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "88aeb7fa-f84f-4659-b0be-4489c0ab7785",
+      "name": "Generar resumen con Ollama",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1360,
+        -220
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:11434/api/chat",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.solicitud) }}",
+        "options": {
+          "timeout": 25000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "7d227aa5-8c55-41ef-94f0-d5a3d64c7402",
+      "name": "Validar resumen de IA",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1580,
+        -220
+      ],
+      "parameters": {
+        "jsCode": "const {statusCode,body}=$input.first().json;\nconst original=$('Construir contexto para IA').first().json;\nconst r={statusCode:original.statusCode,body:original.body};\nconst text=body?.message?.content?.trim?.();\nif(statusCode!==200||body?.done!==true||body?.done_reason==='length'||body?.model!==original.solicitud.model||typeof text!=='string'||text.length<12||text.length>260||/[\\d\\r\\n<>`]/.test(text))return [{json:r}];\nreturn [{json:{...r,body:{...r.body,resumen_ia:text,modelo_ia:original.solicitud.model}}}];"
+      }
     }
   ],
   "connections": {
@@ -196,6 +289,57 @@
       ]
     },
     "Preparar respuesta y sugerencias": {
+      "main": [
+        [
+          {
+            "node": "Construir contexto para IA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Construir contexto para IA": {
+      "main": [
+        [
+          {
+            "node": "¿Hay agenda para resumir?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Hay agenda para resumir?": {
+      "main": [
+        [
+          {
+            "node": "Generar resumen con Ollama",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder al cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generar resumen con Ollama": {
+      "main": [
+        [
+          {
+            "node": "Validar resumen de IA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar resumen de IA": {
       "main": [
         [
           {

@@ -9,6 +9,8 @@ interface ChatReply {
  destino?: {url:string;label:string};
  actividades?: {titulo:string;fecha:string;hora_inicio?:string;estado:string}[];
  truncado?: boolean;
+ resumen_ia?: string;
+ modelo_ia?: string;
 }
 const allowedPaths = new Set(['/profesor/planificaciones','/profesor/actividades','/profesor/evidencias','/profesor/inclusion','/profesor/replanificar','/profesor/notificaciones']);
 async function chat(mensaje:string, signal?:AbortSignal):Promise<ChatReply>{
@@ -54,6 +56,7 @@ export function Guide({activities}:{activities?:{id:string;title:string}[]}){
  return <section className="my-4 space-y-3 rounded border border-[#dce2da] bg-[#fbfcf9] p-4 text-sm" aria-label="Asistente de Pladin"><h2 className="font-semibold">Asistente de Pladin</h2><p>Consulta la agenda o encuentra funciones de Pladin.</p>
  <div aria-live="polite" className="space-y-2">{history.map(({question,reply},i)=><div className="rounded border border-[#dce2da] bg-white p-2" key={i}>
  <p className="font-medium">{question}</p><p>{reply.respuesta}</p>
+ {reply.resumen_ia&&<p className="my-1"><span className="font-medium">Resumen IA:</span> {reply.resumen_ia}</p>}
  {reply.destino&&allowedPaths.has(reply.destino.url)&&<Link className="text-[#176b5d] underline" to={reply.destino.url}>{reply.destino.label}</Link>}
  {!!reply.actividades?.length&&<ul className="list-disc pl-5">{reply.actividades.map((a,j)=><li key={j}>{a.fecha}{a.hora_inicio?` · ${a.hora_inicio}`:''} — {a.titulo} ({a.estado})</li>)}</ul>}
  {reply.truncado&&<p>Se muestran las primeras 20 actividades.</p>}

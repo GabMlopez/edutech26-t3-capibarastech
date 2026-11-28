@@ -162,7 +162,10 @@ def main():
                     }
                 )
                 for n in (node for flow in flows for node in flow["nodes"]):
-                    if n["type"].endswith("." + node_type):
+                    if n["type"].endswith("." + node_type) and (
+                        node_type == "webhook"
+                        or n["parameters"].get("genericAuthType") == "httpHeaderAuth"
+                    ):
                         n["credentials"] = {"httpHeaderAuth": {"id": cid, "name": cid}}
             (temp / "credentials.json").write_text(json.dumps(creds))
             (temp / "workflow.json").write_text(json.dumps(flows))

@@ -9,7 +9,7 @@ llamarse directamente desde el navegador de un usuario final.
 
 | Archivo | Disparador | Entrada y resultado |
 | --- | --- | --- |
-| `chatbot.json` | POST `pladin-chatbot` | `mensaje`, `desde` y `hasta` opcionales en pareja. `agenda` y `actividades de hoy` consultan SQLite a través de FastAPI; n8n clasifica preguntas permitidas, ofrece sugerencias y devuelve enlaces de navegación o actividades guardadas. Las preguntas ajenas a Pladin no consultan la base. No usa IA generativa ni escribe actividades. El lanzador conecta el asistente al webhook local; el acceso por roles sigue siendo de demostración. |
+| `chatbot.json` | POST `pladin-chatbot` | `mensaje`, `desde` y `hasta` opcionales en pareja. `agenda` y `actividades de hoy` consultan SQLite a través de FastAPI; n8n clasifica preguntas permitidas, ofrece sugerencias y devuelve enlaces de navegación o actividades guardadas. Las preguntas ajenas a Pladin no consultan la base. Cuando hay actividades, n8n pide a Ollama un resumen generativo de sus tipos y estados agregados; nunca envía mensajes libres, títulos o datos de usuario al modelo. La lista sigue viniendo de SQLite y el flujo no escribe actividades. El lanzador conecta el asistente al webhook local; el acceso por roles sigue siendo de demostración. |
 | `replanificar.json` | POST `pladin-replanificar` | `parcial_id`, `fecha_no_laborable` y opcional `feriados` (lista de fechas). Sugiere fechas hábiles libres dentro del parcial. No aplica cambios y no valida disponibilidad de profesor/aula. |
 | `feriados.json` | POST `pladin-feriados` | `fecha` y `nombre`. Actualiza el único registro de esa fecha; reserva este webhook para el equipo autorizado. |
 | `alertas.json` | Diario, 07:00 Ecuador continental | Consulta feriados a 3 y 7 días, atrasos de ayer y recordatorios de hoy/mañana. Produce un resumen; no envía notificaciones. Ejecutar manualmente para revisar antes de conectarlo a un canal. |
@@ -67,3 +67,15 @@ mensajes; `aceptado_por_meta` no significa entregado. No guarda ejecuciones.
 4. Con `PLADIN_WHATSAPP_ENABLED=false`, verificar el flujo sin enviar. Probar
    primero con un número autorizado del equipo y activar `true` y publicar
    solo después de validar credenciales, consentimiento y destinatarios.
+
+### IA generativa local del chatbot
+
+En Linux, con el puerto 11434 libre y sin otro Ollama escuchando:
+
+```bash
+docker run -d --name pladin-ollama -p 127.0.0.1:11434:11434 -e OLLAMA_NO_CLOUD=1 -v pladin-ollama:/root/.ollama ollama/ollama:latest
+docker exec pladin-ollama ollama pull qwen2.5:1.5b
+.venv/bin/python scripts/run_pladin_local.py --seed
+```
+
+Si el contenedor ya existe pero está detenido, usa `docker start pladin-ollama` en vez de crearlo de nuevo. En el asistente del profesor, elige una agenda con actividades para ver «Resumen IA». En n8n, sigue los nodos **Construir contexto para IA → ¿Hay agenda para resumir? → Generar resumen con Ollama → Validar resumen de IA**. Si Ollama no está disponible o el resumen no supera las validaciones de formato, solo aparecen los registros reales. No se genera un resumen para una agenda vacía ni para navegación. La URL local de Ollama no funciona desde n8n Cloud.
