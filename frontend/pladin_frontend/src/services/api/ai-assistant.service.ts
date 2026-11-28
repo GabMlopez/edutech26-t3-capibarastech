@@ -1,97 +1,103 @@
+import { api } from './client';
+
 export interface AIPromptRequest {
-  topic: string;
-  course: string;
+  parcialId: number;
   subject: string;
-  hoursAvailable: number;
-  pedagogicalFocus: string;
+  courseId: string;
+  topic: string;
+
+  /** Rango horario sugerido para la semana de actividades generadas. */
+  startDate?: string;
+  endDate?: string;
+  startTime?: string;
+  endTime?: string;
 }
 
-export interface AIPlanItemProposal {
+export interface AIWeeklyPlanItem {
   id: string;
-  dayOrder: number;
-  dayLabel: string;
-  type: 'Clase' | 'Deber' | 'Lección' | 'Prueba' | 'Examen';
-  title: string;
-  description: string;
-  durationMinutes: number;
+  tipo: string;
+  titulo: string;
+  descripcion: string;
+  fecha: string;
+  hora_inicio: string;
+  hora_fin: string;
+  aula?: string;
+  tema?: string;
   selected: boolean;
 }
 
-export interface AIPlanProposalResult {
+export interface AIWeeklyPlan {
   id: string;
   topic: string;
-  pedagogicalObjective: string;
-  recommendedMaterials: string[];
-  items: AIPlanItemProposal[];
+  items: AIWeeklyPlanItem[];
+  /** La generación siempre exige confirmación explícita antes de cualquier escritura. */
+  requiereConfirmacion: true;
+  fuente: string;
 }
 
-export const aiAssistantService = {
-  async generateFromTopic(request: AIPromptRequest): Promise<AIPlanProposalResult> {
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        resolve({
-          id: `ai-prop-${Date.now()}`,
-          topic: request.topic,
-          pedagogicalObjective: `Desarrollar la comprensión conceptual y resolución analítica de ${request.topic} en ${request.course}, integrando experimentación y resolución guiada de problemas.`,
-          recommendedMaterials: [
-            'Guía de ejercicios resueltos con notación SI',
-            'Simulador interactivo PhET de cinemática',
-            'Rúbrica de evaluación sumativa corta',
-          ],
-          items: [
-            {
-              id: 'ai-item-1',
-              dayOrder: 1,
-              dayLabel: 'Sesión 1 (Lunes)',
-              type: 'Clase',
-              title: `Fundamentos y deducción matemática: ${request.topic}`,
-              description: 'Exposición magistral activa, análisis dimensional y deducción de las 4 ecuaciones horarias fundamentales.',
-              durationMinutes: 60,
-              selected: true,
-            },
-            {
-              id: 'ai-item-2',
-              dayOrder: 2,
-              dayLabel: 'Sesión 2 (Miércoles)',
-              type: 'Clase',
-              title: 'Taller de problemas modelo y gráficas cinemáticas',
-              description: 'Resolución grupal de 4 ejercicios típicos y análisis de pendientes en gráficas v-t.',
-              durationMinutes: 60,
-              selected: true,
-            },
-            {
-              id: 'ai-item-3',
-              dayOrder: 2,
-              dayLabel: 'Sesión 2 (Miércoles)',
-              type: 'Deber',
-              title: 'Trabajo autónomo: Guía de 6 problemas contextualizados',
-              description: 'Ejercicios de aplicación en situaciones reales (frenado de vehículos y despegue de aeronaves).',
-              durationMinutes: 45,
-              selected: true,
-            },
-            {
-              id: 'ai-item-4',
-              dayOrder: 3,
-              dayLabel: 'Sesión 3 (Viernes)',
-              type: 'Lección',
-              title: 'Control formativo individual y retroalimentación',
-              description: 'Prueba corta de 2 problemas numéricos y 1 análisis conceptual con rúbrica inmediata.',
-              durationMinutes: 30,
-              selected: true,
-            },
-          ],
-        });
-      }, 700);
-    });
-  },
+const PLAN_ENDPOINT = '/api/v1/academico/planificar';
 
-  async generateFromMaterial(file: File, course: string, subject: string): Promise<AIPlanProposalResult> {
-    return this.generateFromTopic({
-      topic: `Contenidos extraídos de "${file.name}"`,
-      course,
-      subject,
-      hoursAvailable: 4,
-      pedagogicalFocus: 'Aprendizaje basado en indagación y problemas',
+/**
+ * Genera una propuesta semanal de actividades a partir del tema, el rango horario
+ * y el enfoque pedagógico. Nunca devuelve actividades falsas: si el webhook de
+ * generación de n8n no está integrado o falla, se rechaza la operación.
+ */
+export const aiAssistantService = {
+  async generateWeeklyPlan(request: AIPromptRequest): Promise<AIWeeklyPlan> {
+    const res = await api<AIWeeklyPlan>(PLAN_ENDPOINT, {
+      method: 'POST',
+      body: JSON.stringify({
+        parcial_id: request.parcialId,
+        tema: request.topic,
+        asignatura: request.subject,
+        curso_id: request.courseId,
+        desde: request.startDate,
+        hasta: request.endDate,
+        hora_inicio: request.startTime,
+        hora_fin: request.endTime,
+      }),
     });
+    const payload = res as AIWeeklyPlan & {
+      aplicado?: boolean;
+      decision?: string;
+      actividades?: AIWeeklyPlanItem[];
+    };
+    if (
+      payload?.aplicado !== false ||
+      payload.decision !== 'propuesta' ||
+      !Array.isArray(payload.actividades)
+    ) {
+      throw new Error('La generación devolvió una propuesta inválida.');
+    }
+    const proposed = payload.actividades;
+    if (proposed.length === 0) {
+      throw new Error('La generación no encontró actividades para el rango solicitado.');
+    }
+    if (
+      proposed.some(
+        item =>
+          !item ||
+          !item.titulo ||
+          !item.fecha ||
+          !item.tipo ||
+          !item.hora_inicio ||
+          !item.hora_fin ||
+          typeof item.descripcion !== 'string'
+      )
+    ) {
+      throw new Error('La propuesta del webhook carece de campos obligatorios; no se guardó nada.');
+    }
+    const items = proposed.map((item, i) => ({
+      ...item,
+      id: String(item.id ?? `propuesta-${i}`),
+      selected: true,
+    }));
+    return {
+      id: res.id ?? '',
+      topic: res.topic ?? request.topic,
+      items,
+      requiereConfirmacion: true,
+      fuente: res.fuente ?? 'propuesta',
+    };
   },
 };

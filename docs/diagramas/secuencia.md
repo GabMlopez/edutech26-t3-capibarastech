@@ -1,6 +1,7 @@
 # Diagramas de secuencia
 
-Diagramas independientes del stack. Representan los flujos principales del sistema.
+Diagramas de **diseño objetivo** de los flujos principales. El estado
+implementado se describe en `docs/arquitectura.md`.
 
 ## 1. Carga de actividades desde Word/Excel
 

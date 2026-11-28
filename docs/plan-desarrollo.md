@@ -2,58 +2,75 @@
 
 ## Enfoque
 
-Entrega incremental por fases. Cada fase produce algo demostrable y mantiene la documentación sincronizada. La arquitectura, las pantallas y la automatización con n8n quedan en **standby** hasta su definición.
+Entrega incremental por fases. Cada fase produce algo demostrable y mantiene la
+documentación sincronizada. El prototipo prioriza el recorrido **planificación →
+importación → calendario → replanificación** con n8n dockerizado.
+
+## Estado por fase
+
+| Fase | Estado | Entregado |
+|---|---|---|
+| 0 — Documentación base | **Completada** | README, PRIOR_WORK, AI_USAGE, LICENSE, `.env.example`, modelo de datos, diagramas y plan. |
+| 1 — MVP de planificación | **Parcial** | Parciales, semanas, CRUD de actividades, calendario, agenda e importación. Faltan autenticación real y catálogos persistidos. |
+| 2 — IA y replanificación | **Parcial** | Replanificación determinista con n8n, chatbot con Ollama y detección de feriados. Generación de planes simulada; notificaciones push pendientes. |
+| 3 — Evidencias y reportes | **Iniciada** | Evidencias e inclusión locales; reporte operativo. Faltan almacenamiento y reportes de cumplimiento. |
+| 4 — Integración y endurecimiento | **Parcial** | Flujos n8n, arranque dockerizado, pruebas y límites de seguridad documentados. Faltan despliegue, HTTPS, respaldos y monitoreo. |
 
 ## Fases
 
-### Fase 0 — Documentación base (actual)
+### Fase 0 — Documentación base (completada)
 
-- README, PRIOR_WORK, AI_USAGE, LICENSE, `.env.example`, `.gitignore`.
+- README, PRIOR_WORK, AI_USAGE, LICENSE, `.env.example` y `.gitignore`.
 - Idea del producto y plan de desarrollo.
 - Modelo de datos inicial en `data/README.md`.
 - Diagramas de flujo de datos y de secuencia.
-- Estructura `n8n/` en standby.
+- Estructura `n8n/` y especificación de orquestación.
 
-**Entregable:** repositorio documental revisable y pusheable.
+**Entregable:** repositorio documental revisable.
 
-### Fase 1 — MVP de planificación
+### Fase 1 — MVP de planificación (parcial)
 
-- Autenticación y roles (administrador, supervisor, profesor).
-- Catálogos: institución, materias, cursos/paralelos, usuarios y asignaciones.
+- Autenticación y roles reales.
+- Catálogos persistidos: institución, materias, cursos, usuarios y asignaciones.
 - Parciales configurables y estructura semanal.
-- CRUD de actividades (título, descripción, tipo, fecha, hora, aula).
-- Catálogo de temas reutilizable por materia.
-- Calendario con vista semanal y mensual.
-- Carga de actividades desde Excel/Word con validación y vista previa.
+- CRUD de actividades.
+- Catálogo de temas reutilizable.
+- Calendario semanal y mensual.
+- Carga desde Excel/Word con validación y vista previa.
 
-**Entregable:** un profesor puede planificar un parcial completo y verlo en el calendario.
+**Entregable:** un profesor planifica un parcial completo y lo ve en el
+calendario. Hoy la planificación y la importación funcionan; los catálogos y la
+autenticación son de demostración.
 
-### Fase 2 — IA y replanificación
+### Fase 2 — IA y replanificación (parcial)
 
-- Generación de plan a partir de un tema o material cargado.
+- Generación de plan a partir de un tema o material.
 - Chatbot de planificación con dictado de voz a texto.
-- Reorganización automática y manual del cronograma con justificación.
-- Detección de feriados y alertas preventivas (una semana y tres días antes).
+- Reorganización automática y manual con justificación.
+- Detección de feriados y alertas preventivas.
 - Recordatorios push y por correo.
 
-**Entregable:** el cronograma se reajusta con un clic y el docente recibe alertas.
+**Entregable:** el cronograma se reajusta con confirmación y el docente recibe
+alertas. Hoy existen propuesta y aplicación de replanificación, chatbot local y
+alertas; la generación de planes está simulada.
 
 ### Fase 3 — Evidencias y reportes
 
 - Carga de evidencias con descripción del insumo.
-- Estados de validación de evidencias.
+- Estados de validación.
 - Reportes de cumplimiento por profesor, paralelo y grado.
-- Plantilla institucional analizada por IA para generar reportes.
+- Plantilla institucional analizada por IA.
 - Exportación de reportes.
 
 **Entregable:** la institución obtiene reportes de avance y atrasos.
 
 ### Fase 4 — Integración y endurecimiento
 
-- Flujos de n8n (recordatorios, alertas, webhooks de IA).
+- Entrega real de notificaciones y deduplicación.
 - Revisión de evidencias con IA (si se define).
-- Pruebas, accesibilidad, rendimiento y despliegue.
-- Manual de usuario y de administración.
+- Pruebas de carga, accesibilidad y seguridad.
+- Despliegue con HTTPS, respaldos y observabilidad.
+- Manual de usuario y administración.
 
 **Entregable:** versión desplegable y operable por la institución.
 
@@ -88,14 +105,15 @@ Entrega incremental por fases. Cada fase produce algo demostrable y mantiene la 
 
 | Riesgo | Mitigación |
 |---|---|
-| El formato Word/Excel varía por institución | Definir una plantilla base y validar con vista previa antes de guardar. |
-| La IA propone reorganizaciones inválidas | Toda propuesta requiere confirmación humana (automática o manual). |
-| Feriados no están centralizados | Carga manual por institución y, más adelante, integración con calendario oficial. |
-| Cambios de alcance durante el evento | Fases cerradas y backlog priorizado. |
-| La arquitectura aún no está definida | Fase 0 no depende de stack; `.env.example` es tentativo. |
+| El formato Word/Excel varía por institución | Plantilla base y vista previa antes de guardar. |
+| La IA propone reorganizaciones inválidas | Confirmación humana y validación de fechas/ocupación. |
+| Feriados no centralizados | Carga manual por institución. |
+| Docker no disponible en el equipo | Arranque manual de backend y frontend; n8n opcional. |
+| La autenticación es demo | No usar datos reales hasta implementar login y permisos. |
+| Cambios de alcance | Fases cerradas y backlog priorizado. |
 
 ## Supuestos
 
 - Las instituciones son escuelas y colegios públicos.
-- Existe conectividad para usar la versión web y las notificaciones.
+- Existe conectividad para la versión web y las notificaciones.
 - No se gestionan datos de estudiantes.

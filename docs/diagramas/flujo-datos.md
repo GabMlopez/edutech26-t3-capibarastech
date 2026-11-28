@@ -1,6 +1,7 @@
 # Diagramas de flujo de datos
 
-Diagramas independientes del stack. Se actualizarán cuando se defina la arquitectura.
+Diagramas de **diseño objetivo**. Algunas ramas aún no están implementadas; para
+el estado real consulta `docs/arquitectura.md` y `docs/pantallas.md`.
 
 ## 1. Contexto (nivel 0)
 

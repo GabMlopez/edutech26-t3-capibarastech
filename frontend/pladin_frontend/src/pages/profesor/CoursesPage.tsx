@@ -28,7 +28,8 @@ export const CoursesPage: React.FC = () => {
           Mis cursos / paralelos
         </h1>
         <p className="mt-2 text-[13px] text-[#77837c]">
-          Consulta las secciones y paralelos asignados con sus materias y avance curricular correspondiente.
+          Consulta las secciones y paralelos asignados con sus materias y avance curricular
+          correspondiente.
         </p>
       </div>
 
@@ -91,7 +92,7 @@ export const CoursesPage: React.FC = () => {
                   <div className="mt-5 flex justify-end">
                     <Link
                       to="/profesor/planificaciones"
-                      className="text-xs font-semibold text-[#176b5d] hover:underline"
+                      className="text-xs font-semibold text-[#176b5d] hover:bg-[#e2ede4]"
                     >
                       Acceder a la planificación →
                     </Link>

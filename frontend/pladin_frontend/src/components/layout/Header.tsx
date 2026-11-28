@@ -12,18 +12,16 @@ interface HeaderProps {
 const sectionTitles: Record<string, string> = {
   '/profesor': 'Planificaciones',
   '/profesor/planificaciones': 'Planificaciones',
-  '/profesor/planificaciones/agenda': 'Planificaciones · Agenda detallada',
-  '/profesor/actividades': 'Gestión de actividades',
+  '/profesor/planificaciones/agenda': 'Agenda semanal detallada',
+  '/profesor/evidencias': 'Evidencias de seguimiento',
   '/profesor/gestion-academica': 'Gestión académica',
-  '/profesor/inclusion': 'Ajustes de inclusión educativa',
-  '/profesor/replanificar': 'Replanificación del cronograma',
   '/profesor/asistente': 'Asistente de planificación IA',
   '/profesor/notificaciones': 'Notificaciones académicas',
 };
 
 export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, unreadCount }) => {
   const location = useLocation();
-  const {user,logout}=useSession();
+  const { user, logout } = useSession();
   const currentTitle = sectionTitles[location.pathname] || 'Espacio docente';
 
   return (
@@ -65,7 +63,18 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, unreadCount }) 
         <span className="hidden text-xs text-[#829087] sm:inline">
           {user?.name} · {user && roleLabels[user.role]}
         </span>
-        <Link to="/perfil" className="underline">Mi perfil</Link><button onClick={logout} className="underline">Cerrar sesión</button>
+        <Link
+          to="/perfil"
+          className="rounded border border-[#cbd4cc] bg-[#edf3ee] px-3 py-1.5 text-[#176b5d]"
+        >
+          Mi perfil
+        </Link>
+        <button
+          onClick={logout}
+          className="rounded border border-[#cbd4cc] bg-[#edf3ee] px-3 py-1.5 text-[#176b5d]"
+        >
+          Cerrar sesión
+        </button>
       </div>
     </header>
   );

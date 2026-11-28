@@ -29,6 +29,9 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
 }) => {
   if (!activity) return null;
 
+  // Una actividad diferida se mantiene como red hasta la confirmación de replanificación.
+  const isRed = activity.status === 'Atrasada' || !!activity.fechaOriginal;
+
   return (
     <Modal
       isOpen={isOpen}
@@ -52,7 +55,7 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
           )}
         </div>
 
-        {/* Description */}
+        {/* Descripción */}
         <div className="border border-[#e5e9e2] bg-[#f9faf7] p-3.5">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-[#7a8780]">
             Contenido o descripción
@@ -60,6 +63,11 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
           <p className="mt-1 text-xs leading-relaxed text-[#293831]">
             {activity.description || 'Sin descripción detallada registrada para esta actividad.'}
           </p>
+          {activity.tema && (
+            <p className="mt-2 text-[11px] text-[#63726a]">
+              <span className="font-semibold text-[#3b4b43]">Tema:</span> {activity.tema}
+            </p>
+          )}
         </div>
 
         {/* Details Grid */}
@@ -92,11 +100,19 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
           </div>
         )}
 
+        {/* Red original event info when delayed */}
+        {activity.fechaOriginal && (
+          <div className="border-l-2 border-[#b95039] bg-[#fdf5f3] p-3 text-xs text-[#8c3523]">
+            <p className="font-semibold">Atraso: la actividad original estaba programada para el {activity.fechaOriginal}.</p>
+            <p className="mt-0.5 text-[11px]">{activity.status === 'Reprogramada' ? 'Nueva fecha confirmada por el profesor.' : 'Pendiente de validación docente antes de reprogramar.'}</p>
+          </div>
+        )}
+
         {/* Delay notice if any */}
         {activity.delayReason && (
           <div className="border-l-2 border-[#b95039] bg-[#fdf5f3] p-3 text-xs text-[#8c3523]">
             <p className="font-semibold">Atraso justificado: {activity.delayReason}</p>
-            <p className="mt-0.5 text-[11px]">{activity.delayJustification}</p>
+            <p className="mt-0.5 text-[11px]">{activity.delayJustification ?? activity.justificacionAtraso}</p>
           </div>
         )}
 
@@ -104,7 +120,7 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
         <div className="border-t border-[#e5e9e2] pt-4">
           <p className="text-[11px] font-semibold text-[#46564d]">Cambiar estado de ejecución:</p>
           <div className="mt-2 flex flex-wrap gap-2">
-            {(['Programada', 'En curso', 'Completada', 'Atrasada', 'Cancelada'] as ActivityStatus[]).map(
+            {(['Programada', 'Completada', 'Cancelada'] as ActivityStatus[]).map(
               st => (
                 <button
                   key={st}
@@ -129,10 +145,7 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
             {onRegisterEvidence && (
               <button
                 type="button"
-                onClick={() => {
-                  onClose();
-                  onRegisterEvidence(activity);
-                }}
+                onClick={() => { onClose(); onRegisterEvidence(activity); }}
                 className="inline-flex items-center gap-1.5 rounded border border-[#cbd4cc] bg-white px-3 py-1.5 text-xs font-semibold text-[#33463e] hover:bg-[#f6f8f4]"
               >
                 <Icon name="evidence" size={14} /> Registrar evidencia
@@ -141,10 +154,7 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
             {onJustifyDelay && (
               <button
                 type="button"
-                onClick={() => {
-                  onClose();
-                  onJustifyDelay(activity);
-                }}
+                onClick={() => { onClose(); onJustifyDelay(activity); }}
                 className="inline-flex items-center gap-1.5 rounded border border-[#cbd4cc] bg-white px-3 py-1.5 text-xs font-semibold text-[#82561e] hover:bg-[#fcf7ef]"
               >
                 <Icon name="warning" size={14} /> Justificar atraso
@@ -153,10 +163,7 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
             {onAddInclusion && (
               <button
                 type="button"
-                onClick={() => {
-                  onClose();
-                  onAddInclusion(activity);
-                }}
+                onClick={() => { onClose(); onAddInclusion(activity); }}
                 className="inline-flex items-center gap-1.5 rounded border border-[#cbd4cc] bg-white px-3 py-1.5 text-xs font-semibold text-[#33463e] hover:bg-[#f6f8f4]"
               >
                 <Icon name="inclusion" size={14} /> Ajuste inclusión
@@ -167,10 +174,7 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => {
-                onClose();
-                onEdit(activity);
-              }}
+              onClick={() => { onClose(); onEdit(activity); }}
               className="inline-flex items-center gap-1 rounded border border-[#cbd4cc] bg-white px-3 py-1.5 text-xs font-semibold text-[#293831] hover:bg-[#f5f8f4]"
             >
               <Icon name="edit" size={14} /> Editar
@@ -193,3 +197,5 @@ export const ActivityDetailModal: React.FC<ActivityDetailModalProps> = ({
     </Modal>
   );
 };
+
+export default ActivityDetailModal;

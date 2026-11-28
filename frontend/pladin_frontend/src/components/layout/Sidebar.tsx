@@ -3,6 +3,8 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { Icon, IconName } from '@/components/common/Icon';
 import { useSession } from '@/auth/session';
 import { roleLabels } from '@/auth/demo';
+import pladinLogo from '@/assets/icon_logo_plandi.jpg';
+import pladinTexto from '@/assets/plandi_texto.png';
 
 interface SidebarProps {
   isOpenMobile: boolean;
@@ -14,15 +16,20 @@ interface NavItem {
   to: string;
   label: string;
   icon: IconName;
-  matchPrefix?: boolean;
+  match?: 'exact' | 'prefix';
 }
 
 const navItems: NavItem[] = [
-  { to: '/profesor/planificaciones', label: 'Planificaciones', icon: 'calendar', matchPrefix: true },
-  { to: '/profesor/actividades', label: 'Actividades', icon: 'layers' },
-  { to: '/profesor/gestion-academica', label: 'Gestión académica', icon: 'book', matchPrefix: true },
-  { to: '/profesor/inclusion', label: 'Ajustes de inclusión', icon: 'inclusion' },
-  { to: '/profesor/replanificar', label: 'Replanificar', icon: 'refresh' },
+  {
+    to: '/profesor/planificaciones/agenda',
+    label: 'Agenda semanal',
+    icon: 'calendar',
+    match: 'exact',
+  },
+  { to: '/profesor/planificaciones', label: 'Planificaciones', icon: 'layers', match: 'prefix' },
+  { to: '/profesor/gestion-academica', label: 'Gestión académica', icon: 'book', match: 'prefix' },
+  { to: '/profesor/asistente', label: 'Asistente y replanificación', icon: 'sparkles' },
+  { to: '/profesor/evidencias', label: 'Evidencias de seguimiento', icon: 'evidence' },
 ];
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -31,29 +38,41 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isCollapsed = false,
 }) => {
   const location = useLocation();
-  const {user} = useSession();
-  const profile={name:user?.name??'',initials:user?.name.split(/\s+/).slice(0,2).map(n=>n[0]).join('')??'',roleLabel:user?roleLabels[user.role]:''};
+  const { user } = useSession();
+  const profile = {
+    name: user?.name ?? '',
+    initials:
+      user?.name
+        .split(/\s+/)
+        .slice(0, 2)
+        .map(n => n[0])
+        .join('') ?? '',
+    roleLabel: user ? roleLabels[user.role] : '',
+  };
 
   // Desktop Content
   const desktopContent = (
-    <div className={`flex h-full flex-col py-6 transition-all duration-200 ${isCollapsed ? 'px-2' : 'px-5'}`}>
+    <div
+      className={`flex h-full flex-col py-6 transition-all duration-200 ${isCollapsed ? 'px-2' : 'px-5'}`}
+    >
       {/* Brand Header */}
-      <div className={`mb-8 flex items-center ${isCollapsed ? 'justify-center' : 'justify-between'}`}>
+      <div
+        className={`mb-8 flex items-center ${isCollapsed ? 'justify-center' : 'justify-between'}`}
+      >
         <div className="flex items-center gap-3 px-1">
-          <div
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#176b5d] text-white"
+          <img
+            src={pladinLogo}
+            alt="Logo de Pladin"
             title="Pladin · Gestión académica"
-          >
-            <Icon name="book" size={18} />
-          </div>
+            className="h-9 w-9 object-contain shrink-0 rounded-lg"
+          />
           {!isCollapsed && (
             <div className="overflow-hidden transition-opacity duration-200">
-              <div className="text-[21px] font-bold tracking-[-1px] text-[#1d2c25]">
-                pladin<span className="text-[#176b5d]">.</span>
-              </div>
-              <div className="text-[9px] uppercase tracking-[.2em] text-[#83918b]">
-                Gestión académica
-              </div>
+              <img
+                src={pladinTexto}
+                alt="Pladin · Gestión académica"
+                className="h-auto w-[110px] max-w-full object-contain"
+              />
             </div>
           )}
         </div>
@@ -71,8 +90,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Navigation */}
       <nav className="flex-1 space-y-1 overflow-y-auto text-[13px]">
         {navItems.map(item => {
-          const isActive = item.matchPrefix
-            ? location.pathname.startsWith(item.to)
+          const isActive = item.match
+            ? item.match === 'exact'
+              ? location.pathname === item.to
+              : location.pathname.startsWith(item.to)
             : location.pathname === item.to;
 
           return (
@@ -121,12 +142,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
           {!isCollapsed && (
             <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-semibold text-[#202b28]">
-                {profile.name}
-              </p>
-              <p className="truncate text-[10px] text-[#89948e]">
-                {profile.roleLabel}
-              </p>
+              <p className="truncate text-xs font-semibold text-[#202b28]">{profile.name}</p>
+              <p className="truncate text-[10px] text-[#89948e]">{profile.roleLabel}</p>
             </div>
           )}
         </div>
@@ -139,17 +156,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <div className="flex h-full flex-col px-5 py-6">
       <div className="mb-8 flex items-center justify-between">
         <div className="flex items-center gap-3 px-1">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#176b5d] text-white">
-            <Icon name="book" size={18} />
-          </div>
-          <div>
-            <div className="text-[21px] font-bold tracking-[-1px] text-[#1d2c25]">
-              pladin<span className="text-[#176b5d]">.</span>
-            </div>
-            <div className="text-[9px] uppercase tracking-[.2em] text-[#83918b]">
-              Gestión académica
-            </div>
-          </div>
+          <img
+            src={pladinLogo}
+            alt="Logo de Pladin"
+            title="Pladin · Gestión académica"
+            className="h-9 w-9 object-contain shrink-0 rounded-lg"
+          />
+          <img
+            src={pladinTexto}
+            alt="Pladin · Gestión académica"
+            className="h-auto w-[110px] max-w-full object-contain"
+          />
         </div>
         <button
           onClick={onCloseMobile}
@@ -165,8 +182,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </p>
       <nav className="flex-1 space-y-1 overflow-y-auto text-[13px]">
         {navItems.map(item => {
-          const isActive = item.matchPrefix
-            ? location.pathname.startsWith(item.to)
+          const isActive = item.match
+            ? item.match === 'exact'
+              ? location.pathname === item.to
+              : location.pathname.startsWith(item.to)
             : location.pathname === item.to;
 
           return (
@@ -197,12 +216,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {profile.initials}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-semibold text-[#202b28]">
-              {profile.name}
-            </p>
-            <p className="truncate text-[10px] text-[#89948e]">
-              {profile.roleLabel}
-            </p>
+            <p className="truncate text-xs font-semibold text-[#202b28]">{profile.name}</p>
+            <p className="truncate text-[10px] text-[#89948e]">{profile.roleLabel}</p>
           </div>
         </div>
       </div>
@@ -223,10 +238,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Mobile drawer overlay */}
       {isOpenMobile && (
         <div className="fixed inset-0 z-50 flex md:hidden">
-          <div
-            className="fixed inset-0 bg-[#17231e]/50 backdrop-blur-xs"
-            onClick={onCloseMobile}
-          />
+          <div className="fixed inset-0 bg-[#17231e]/50 backdrop-blur-xs" onClick={onCloseMobile} />
           <aside className="relative z-10 flex h-full w-[260px] flex-col border-r border-[#e1e5df] bg-[#fbfcf9] shadow-2xl">
             {mobileContent}
           </aside>

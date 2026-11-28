@@ -8,16 +8,18 @@ import { ImportPlanningModal } from '@/components/planning/ImportPlanningModal';
 import { DelayJustificationModal } from '@/components/activities/DelayJustificationModal';
 import { Guide } from '@/components/ai/Guide';
 import { Modal } from '@/components/common/Modal';
-import { Icon } from '@/components/common/Icon';
+import assistantIcon from '@/assets/icon.png';
 import { Activity } from '@/types/activity';
 import { activitiesService } from '@/services/api/activities.service';
 import { notificationsService } from '@/services/api/notifications.service';
+import { EvidenceRegisterModal } from '@/components/evidencias/EvidenceRegisterModal';
 
 export interface LayoutContextType {
   setNotice: (msg: string, type?: 'info' | 'warning' | 'success') => void;
   openNewActivityModal: (defaultDate?: string) => void;
   openImportModal: () => void;
   openDelayModal: (activity: Activity) => void;
+  openEvidenceRegister: (activity?: Activity) => void;
   openAIAssistant: () => void;
   refreshActivitiesKey: number;
 }
@@ -25,7 +27,10 @@ export interface LayoutContextType {
 export const ProfessorLayout: React.FC = () => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
-  const [notice, setNoticeState] = useState<{ message: string; type?: 'info' | 'warning' | 'success' } | null>(null);
+  const [notice, setNoticeState] = useState<{
+    message: string;
+    type?: 'info' | 'warning' | 'success';
+  } | null>(null);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   // Global modals
@@ -33,6 +38,8 @@ export const ProfessorLayout: React.FC = () => {
   const [defaultActivityDate, setDefaultActivityDate] = useState<string | undefined>();
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [delayActivity, setDelayActivity] = useState<Activity | null>(null);
+  const [evidenceActivity, setEvidenceActivity] = useState<Activity | null>(null);
+  const [isEvidenceOpen, setIsEvidenceOpen] = useState(false);
   const [isAIAssistantOpen, setIsAIAssistantOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -40,9 +47,12 @@ export const ProfessorLayout: React.FC = () => {
     notificationsService.getUnreadCount().then(setUnreadNotifications);
   }, [refreshKey]);
 
-  const showNotice = useCallback((message: string, type: 'info' | 'warning' | 'success' = 'info') => {
-    setNoticeState({ message, type });
-  }, []);
+  const showNotice = useCallback(
+    (message: string, type: 'info' | 'warning' | 'success' = 'info') => {
+      setNoticeState({ message, type });
+    },
+    []
+  );
 
   const handleToggleSidebar = () => {
     if (window.innerWidth < 768) {
@@ -58,8 +68,18 @@ export const ProfessorLayout: React.FC = () => {
     setRefreshKey(prev => prev + 1);
   };
 
-  const handleSaveDelayJustification = async (activityId: string, reason: string, justification: string) => {
-    await activitiesService.justifyDelay(activityId, reason, justification).catch(e => showNotice(e.message, 'warning'));
+  const handleSaveDelayJustification = async (
+    activityId: string,
+    reason: string,
+    justification: string
+  ) => {
+    const updated = await activitiesService.justifyDelay(activityId, reason, justification);
+    if (updated) {
+      showNotice(
+        `Atraso justificado. La actividad se mantiene como red hasta la confirmación de replanificación.`
+      );
+      setRefreshKey(prev => prev + 1);
+    }
   };
 
   const contextValue: LayoutContextType = {
@@ -70,6 +90,10 @@ export const ProfessorLayout: React.FC = () => {
     },
     openImportModal: () => setIsImportModalOpen(true),
     openDelayModal: (activity: Activity) => setDelayActivity(activity),
+    openEvidenceRegister: (activity?: Activity) => {
+      setEvidenceActivity(activity ?? null);
+      setIsEvidenceOpen(true);
+    },
     openAIAssistant: () => setIsAIAssistantOpen(true),
     refreshActivitiesKey: refreshKey,
   };
@@ -83,10 +107,7 @@ export const ProfessorLayout: React.FC = () => {
       />
 
       <main className="min-w-0 flex-1 flex flex-col transition-all duration-200">
-        <Header
-          onToggleSidebar={handleToggleSidebar}
-          unreadCount={unreadNotifications}
-        />
+        <Header onToggleSidebar={handleToggleSidebar} unreadCount={unreadNotifications} />
 
         <div className="flex-1">
           <div className="mx-auto max-w-[1450px] px-4 py-6 md:px-8 md:py-8">
@@ -111,12 +132,21 @@ export const ProfessorLayout: React.FC = () => {
       {/* Floating Action Button (FAB) for AI Assistant */}
       <button
         onClick={() => setIsAIAssistantOpen(true)}
-        className="fixed bottom-6 right-6 z-40 flex items-center gap-2 rounded-full bg-[#176b5d] px-4 py-2.5 text-xs font-semibold text-white shadow-lg transition-transform hover:bg-[#12594d] hover:scale-105 active:scale-95"
+        className="fixed bottom-6 right-6 z-40 flex flex-col items-center gap-1.5 group cursor-pointer focus:outline-none"
         aria-label="Abrir asistente de navegación"
         title="Asistente de navegación"
       >
-        <Icon name="sparkles" size={17} />
-        <span className="hidden sm:inline">Asistente</span>
+        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#176b5d] shadow-lg transition-transform duration-200 group-hover:bg-[#12594d] group-hover:scale-105 group-active:scale-95">
+          <img
+            src={assistantIcon}
+            alt=""
+            aria-hidden="true"
+            className="h-16 w-16 object-contain shrink-0"
+          />
+        </div>
+        <span className="text-xs font-semibold text-[#176b5d] transition-colors group-hover:text-[#12594d]">
+          Asistente
+        </span>
       </button>
 
       {/* Global Modals */}
@@ -143,7 +173,24 @@ export const ProfessorLayout: React.FC = () => {
         onSave={handleSaveDelayJustification}
       />
 
-      <Modal isOpen={isAIAssistantOpen} onClose={()=>setIsAIAssistantOpen(false)} title="Guía de Pladin" category="Navegación"><Guide/></Modal>
+      <EvidenceRegisterModal
+        isOpen={isEvidenceOpen}
+        onClose={() => setIsEvidenceOpen(false)}
+        activity={evidenceActivity}
+        onSaved={() => {
+          showNotice('Evidencia registrada correctamente.', 'success');
+          setRefreshKey(prev => prev + 1);
+        }}
+      />
+
+      <Modal
+        isOpen={isAIAssistantOpen}
+        onClose={() => setIsAIAssistantOpen(false)}
+        title="Guía de Pladin"
+        category="Navegación"
+      >
+        <Guide />
+      </Modal>
     </div>
   );
 };

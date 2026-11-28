@@ -1,72 +1,78 @@
 import path from 'path';
-import { defineConfig, loadEnv, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Plugin, type ProxyOptions } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
-// https://vite.dev/config/
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), 'PLADIN_');
+  const env = {
+    ...loadEnv(mode, path.resolve(__dirname, '../..'), 'PLADIN_'),
+    ...loadEnv(mode, process.cwd(), 'PLADIN_'),
+    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => key.startsWith('PLADIN_'))),
+  } as Record<string, string>;
   const destination = env.PLADIN_API_URL || 'http://127.0.0.1:8000';
-  const hook = env.PLADIN_N8N_IMPORT_URL ? new URL(env.PLADIN_N8N_IMPORT_URL) : null;
-  if (hook && (!env.PLADIN_N8N_IMPORT_KEY || !['http:', 'https:'].includes(hook.protocol) || hook.username || hook.password || hook.search || hook.hash || !hook.pathname.endsWith('/pladin-vista-previa'))) throw Error('Webhook de importación inválido');
-  const proxy: Record<string, import('vite').ProxyOptions> = {
-    '/integraciones/n8n/importar': {
-      target: hook?.origin || destination,
-      changeOrigin: !!hook,
-      rewrite: () => hook?.pathname || '/api/v1/documentos/vista-previa',
-      configure(server) { server.on('proxyReq', request => {
-        request.removeHeader('X-API-Key'); request.removeHeader('X-Pladin-Webhook-Key');
-        if (hook) request.setHeader('X-Pladin-Webhook-Key', env.PLADIN_N8N_IMPORT_KEY);
-        else if (env.PLADIN_API_KEY) request.setHeader('X-API-Key',env.PLADIN_API_KEY);
-      }); },
+  // Session and service-key checks always pass through FastAPI, including integrations.
+  const backend = (rewrite?: (path: string) => string): ProxyOptions => ({
+    target: destination,
+    rewrite,
+    configure(server) {
+      server.on('proxyReq', request => {
+        request.setHeader('X-Pladin-Browser', '1');
+        request.removeHeader('X-API-Key');
+        request.removeHeader('X-Pladin-Webhook-Key');
+        if (env.PLADIN_API_KEY) request.setHeader('X-API-Key', env.PLADIN_API_KEY);
+      });
+      server.on('error', (_error, _request, response) => {
+        if (response && 'writeHead' in response && !response.headersSent)
+          response
+            .writeHead(502, { 'Content-Type': 'application/json' })
+            .end(
+              JSON.stringify({
+                detail:
+                  'No se pudo conectar con FastAPI. Inicia el backend y verifica PLADIN_API_URL y PLADIN_API_KEY en el servidor.',
+              })
+            );
+      });
     },
-    '/api/v1': {
-      target: destination,
-      configure(server) {
-        server.on('proxyReq', request => {
-          request.removeHeader('X-API-Key');
-          if (env.PLADIN_API_KEY) request.setHeader('X-API-Key', env.PLADIN_API_KEY);
-        });
-      },
-    },
-  } satisfies Record<string, import('vite').ProxyOptions>;
-  const integrations = [
-    ['/integraciones/n8n/chat',env.PLADIN_N8N_CHAT_URL,'/pladin-chatbot'],
-    ['/integraciones/n8n/reporte',env.PLADIN_N8N_REPORT_URL,'/pladin-reporte'],
-  ];
-  for (const [route, url, expectedPath] of integrations) {
-    if (!url) continue;
-    const target=new URL(url);
-    if (!env.PLADIN_N8N_WORKFLOW_KEY || target.username || target.password || target.search || target.hash || !target.pathname.endsWith(expectedPath)
-      || !(target.protocol==='https:' || (target.protocol==='http:' && ['localhost','127.0.0.1'].includes(target.hostname)))) throw Error('Webhook n8n inválido');
-    proxy[route]={target:target.origin,changeOrigin:true,rewrite:()=>target.pathname,configure(server){
-      server.on('proxyReq',req=>{req.removeHeader('X-API-Key');req.removeHeader('X-Pladin-Webhook-Key');req.setHeader('X-Pladin-Webhook-Key',env.PLADIN_N8N_WORKFLOW_KEY);});
-    }};
-  }
-  const localOnly: Plugin = {
-    name: 'pladin-local-api',
-    configureServer(server) { server.middlewares.use(guard); },
-    configurePreviewServer(server) { server.middlewares.use(guard); },
+  });
+  const proxy: Record<string, ProxyOptions> = {
+    '/api/v1': backend(),
+    '/integraciones/n8n/importar': backend(() => '/api/v1/documentos/vista-previa'),
+    '/integraciones/n8n/chat': backend(() => '/api/v1/automatizacion/chatbot'),
+    '/integraciones/n8n/reporte': backend(() => '/api/v1/automatizacion/reporte'),
+    '/integraciones/n8n/planificar': backend(() => '/api/v1/academico/planificar'),
   };
-  function guard(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse, next: () => void) {
-    if (!req.url?.startsWith('/api/v1') && !req.url?.startsWith('/integraciones/n8n/')) return next();
-    const host = req.headers.host ?? '';
-    const expected = `http://${host}`;
-    const origin = req.headers.origin;
-    if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) || req.headers['sec-fetch-site'] === 'cross-site' || (origin && origin !== expected)) {
+  function guard(
+    req: import('node:http').IncomingMessage,
+    res: import('node:http').ServerResponse,
+    next: () => void
+  ) {
+    if (!req.url?.startsWith('/api/v1') && !req.url?.startsWith('/integraciones/n8n/'))
+      return next();
+    const host = req.headers.host ?? '',
+      origin = req.headers.origin;
+    if (
+      !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) ||
+      req.headers['sec-fetch-site'] === 'cross-site' ||
+      (origin && origin !== `http://${host}`)
+    ) {
       res.writeHead(403).end();
       return;
     }
     next();
   }
-  return {
-  server: { host: '127.0.0.1', proxy },
-  preview: { host: '127.0.0.1', proxy },
-  plugins: [localOnly, react(), tailwindcss()],
-  resolve: {
-    alias: {
-      '@': path.resolve(__dirname, './src'),
+  const localOnly: Plugin = {
+    name: 'pladin-local-api',
+    configureServer(server) {
+      server.middlewares.use(guard);
     },
-  },
+    configurePreviewServer(server) {
+      server.middlewares.use(guard);
+    },
+  };
+  return {
+    server: { host: '127.0.0.1', proxy },
+    preview: { host: '127.0.0.1', proxy },
+    plugins: [localOnly, react(), tailwindcss()],
+    resolve: { alias: { '@': path.resolve(__dirname, './src') } },
   };
 });

@@ -48,3 +48,29 @@ export interface SubjectPlanning {
   unregisteredActivities: number;
   progressPercentage: number;
 }
+
+/** Tema del sílabo con sus actividades asociadas (para el reporte de seguimiento). */
+export interface SyllabusTopic {
+  id: string;
+  parcialId: string;
+  name: string;
+  description?: string;
+  unit?: string;
+  activities: Activity[];
+}
+
+/** Resumen de temas del parcial: total de temas y completados. */
+export interface SyllabusResumen {
+  parcialId: string;
+  total: number;
+  completados: number;
+}
+
+/** Respuesta del reporte de parcial: comparación de temas vs actividades documentadas. */
+export interface ReporteResponse {
+  desde: string;
+  hasta: string;
+  total: number;
+  por_estado: Record<string, number>;
+  porcentaje_dictadas: number | null;
+}

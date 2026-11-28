@@ -1,0 +1,509 @@
+{
+  "name": "Pladin - Generación de semana con asistente",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "pladin-generar-semana",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "3f9a1c2e-7b4d-4e8a-9c1f-2d3e4f5a6b7c",
+      "name": "Recibir solicitud",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "8b7c6d5e-4f3a-2b1c-9d8e-7f6a5b4c3d2e"
+    },
+    {
+      "parameters": {
+        "jsCode": "const {body}=$input.first().json;\nconst fecha=v=>typeof v==='string'&&/^\\d{4}-\\d{2}-\\d{2}$/.test(v)&&!v.startsWith('0000')&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;\nconst hora=v=>typeof v==='string'&&/^([01]\\d|2[0-3]):[0-5]\\d$/.test(v)?v:null;\nconst minutos=v=>v?Number(v.slice(0,2))*60+Number(v.slice(3,5)):null;\nconst invalid=detalle=>[{json:{valida:false,statusCode:422,body:{detail:detalle}}}];\nif(!body||typeof body!=='object'||Array.isArray(body))return invalid('Cuerpo inválido.');\nif(!Number.isSafeInteger(body.parcial_id)||body.parcial_id<1)return invalid('parcial_id debe ser un entero positivo.');\nif(typeof body.tema!=='string'||!body.tema.trim()||body.tema.trim().length>200)return invalid('tema debe ser un texto de 1 a 200 caracteres.');\nif(!fecha(body.desde)||!fecha(body.hasta))return invalid('desde y hasta deben ser fechas válidas AAAA-MM-DD.');\nif(body.desde>body.hasta)return invalid('desde no puede ser posterior a hasta.');\nif((+new Date(body.hasta+'T00:00:00Z')-+new Date(body.desde+'T00:00:00Z'))/86400000>6)return invalid('El rango debe cubrir como máximo siete días.');\nconst inicio=hora(body.hora_inicio);\nconst fin=hora(body.hora_fin);\nif(!inicio||!fin)return invalid('hora_inicio y hora_fin son obligatorias y deben tener formato HH:MM.');\nif(minutos(fin)<=minutos(inicio))return invalid('hora_fin debe ser posterior a hora_inicio.');\nconst feriados=Array.isArray(body.feriados)?body.feriados.filter(x=>fecha(x)):[];\nif(body.feriados!==undefined&&(!Array.isArray(body.feriados)||body.feriados.length>100||body.feriados.length!==feriados.length))return invalid('feriados contiene fechas inválidas.');\nreturn [{json:{valida:true,entrada:{parcial_id:body.parcial_id,tema:body.tema.trim(),desde:body.desde,hasta:body.hasta,hora_inicio:inicio,hora_fin:fin,feriados:[...new Set(feriados)]}}}];"
+      },
+      "id": "4e8b2d3c-1a9f-4b7c-8e2a-3f5d6e7c8b9a",
+      "name": "Validar solicitud",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "11111111-2222-3333-4444-555555555555",
+              "leftValue": "={{ $json.valida }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5f9c3e4d-2b8a-4c6e-9f3b-4a7d8e9f0a1b",
+      "name": "¿Solicitud válida?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'http://127.0.0.1:8000/api/v1/parciales/' + $json.entrada.parcial_id + '/semanas' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "6a0d4f5e-3c9b-4d7f-0a4c-5b8e9f0a1b2c",
+      "name": "Llamar a FastAPI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        -100
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx=$input.first().json;\nconst entrada=$('Validar solicitud').first().json.entrada;\nconst {statusCode,body}=ctx;\nif(statusCode!==200)return [{json:{continuar:false,statusCode:Number.isInteger(statusCode)&&statusCode>=400&&statusCode<500?statusCode:502,body:statusCode>=400&&statusCode<500?body:{detail:'No se pudo consultar las semanas.'}}}];\nconst fecha=v=>typeof v==='string'&&/^\\d{4}-\\d{2}-\\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;\nif(!Array.isArray(body)||body.length>100||!body.every(s=>s&&Number.isSafeInteger(s.id)&&Number.isSafeInteger(s.parcial_id)&&Number.isSafeInteger(s.numero)&&s.parcial_id===entrada.parcial_id&&fecha(s.fecha_inicio)&&fecha(s.fecha_fin)&&s.fecha_inicio<=s.fecha_fin))return [{json:{continuar:false,statusCode:502,body:{detail:'Respuesta de semanas inválida'}}}];\nreturn [{json:{continuar:true,statusCode:200,semanas:body,entrada}}];"
+      },
+      "id": "7b1e5a6f-4d0c-4e8a-1b5d-6c9f0a1b2c3d",
+      "name": "Verificar semanas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "11111111-2222-3333-4444-555555555555",
+              "leftValue": "={{ $json.continuar }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "8c2f6b7a-5e1d-4f9b-2c6e-7d0a1b2c3d4e",
+      "name": "¿Semanas disponibles?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'http://127.0.0.1:8000/api/v1/automatizacion/feriados?desde=' + $json.entrada.desde + '&hasta=' + $json.entrada.hasta }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "2a718b4f-f543-4b22-a358-c7e2d54ae159",
+      "name": "Consultar feriados oficiales",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1440,
+        -100
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const respuesta=$input.first().json;\nconst contexto=$('Verificar semanas').first().json;\nconst entrada=contexto.entrada;\nconst fallo=()=>[{json:{continuar:false,statusCode:502,body:{detail:'No se pudieron consultar los feriados oficiales.'}}}];\nif(respuesta.statusCode!==200)return fallo();\nconst items=respuesta.body?.items;\nconst fecha=v=>typeof v==='string'&&/^\\d{4}-\\d{2}-\\d{2}$/.test(v)&&!v.startsWith('0000')&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;\nif(!Array.isArray(items)||items.length>100||!items.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&fecha(x.fecha)&&x.fecha>=entrada.desde&&x.fecha<=entrada.hasta&&typeof x.nombre==='string'&&x.nombre.trim().length>0&&x.nombre.length<=120))return fallo();\nconst feriados=[...new Set([...entrada.feriados,...items.map(x=>x.fecha)])].sort();\nreturn [{json:{continuar:true,statusCode:200,semanas:contexto.semanas,entrada:{...entrada,feriados}}}];"
+      },
+      "id": "1985e12d-fbd5-4a53-b880-9962501fa5c4",
+      "name": "Verificar feriados",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c94461cf-a29e-4418-b2f3-1e29e2f9512d",
+              "leftValue": "={{ $json.continuar }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3e877a8f-e596-410a-a84b-c01238ff4d4a",
+      "name": "¿Feriados válidos?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1920,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx=$input.first().json;\nconst entrada=ctx.entrada;\nconst feriados=new Set(entrada.feriados);\nconst dias=[];\nfor(let fecha=new Date(entrada.desde+'T00:00:00Z');fecha<=new Date(entrada.hasta+'T00:00:00Z');fecha.setUTCDate(fecha.getUTCDate()+1)){\n const dia=fecha.getUTCDay();\n const iso=fecha.toISOString().slice(0,10);\n if(dia===0||dia===6||feriados.has(iso))continue;\n const semanas=ctx.semanas.filter(s=>s.fecha_inicio<=iso&&iso<=s.fecha_fin);\n if(semanas.length!==1)return [{json:{statusCode:502,body:{aplicado:false,decision:'error',origen:'n8n',detalle:'Las semanas no cubren inequívocamente los días solicitados.'}}}];\n dias.push({fecha:iso,semana_id:semanas[0].id});\n}\nif(!dias.length)return [{json:{statusCode:422,body:{aplicado:false,decision:'error',origen:'n8n',detalle:'No hay días laborables disponibles en el rango.'}}}];\nconst schema={type:'object',properties:{actividades:{type:'array',minItems:dias.length,maxItems:dias.length,items:{type:'object',properties:{titulo:{type:'string'},tipo:{type:'string',enum:['clase','tarea','leccion','tutoria','prueba','examen']},descripcion:{type:'string'},aula:{type:'string'}},required:['titulo','tipo']}}},required:['actividades']};\nconst solicitud={model:'qwen2.5:3b',stream:false,keep_alive:'3m',options:{temperature:0,num_ctx:4096,num_predict:400},format:schema,messages:[\n {role:'system',content:'Eres el generador de planificación de Pladin, plataforma docente de planificación escolar. Responde únicamente con JSON válido que contenga la clave \"actividades\". Genera exactamente una actividad por cada día laborable solicitado, en orden cronológico. Cada actividad debe tener titulo y tipo (clase, tarea, leccion, tutoria, prueba o examen); descripcion y aula son opcionales. No inventes fechas ni horas: el sistema las asigna.'},\n {role:'user',content:JSON.stringify({tema:entrada.tema,dias:dias.map(d=>d.fecha),hora_inicio:entrada.hora_inicio,hora_fin:entrada.hora_fin,semanas:ctx.semanas.map(s=>({id:s.id,numero:s.numero,fecha_inicio:s.fecha_inicio,fecha_fin:s.fecha_fin})),feriados:entrada.feriados,desde:entrada.desde,hasta:entrada.hasta})}\n]};\nreturn [{json:{solicitud,semanas:ctx.semanas,entrada,dias}}];"
+      },
+      "id": "9d3a7c8b-6f2e-4a0c-3d7f-8e1a2b3c4d5e",
+      "name": "Preparar generación",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "531f56b7-bc6c-4c5a-82f8-7a87e236cc83",
+              "leftValue": "={{ !!$json.solicitud }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "59112a6c-cc5c-4f96-868f-b765130e7202",
+      "name": "¿Calendario disponible?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2280,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:11434/api/chat",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.solicitud) }}",
+        "options": {
+          "timeout": 25000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "0e4b8d9c-71a2-4b6c-8e2d-1f3a4b5c6d7e",
+      "name": "Generar propuesta con Ollama",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2400,
+        -60
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const respuesta=$input.first().json;\nconst ctx=$('Preparar generación').first().json;\nconst {statusCode,body}=respuesta;\nconst entrada=ctx.entrada;\nconst fallo=detalle=>[{json:{statusCode:502,body:{aplicado:false,decision:'error',origen:'n8n',detalle}}}];\nif(statusCode!==200||body?.done!==true||body?.done_reason==='length')return fallo('El modelo no devolvió una respuesta completa.');\nconst text=typeof body?.message?.content==='string'?body.message.content.trim():'';\nlet d;try{d=JSON.parse(text);}catch{return fallo('La salida del modelo no es JSON válido.');}\nconst lista=Array.isArray(d)?d:Array.isArray(d?.actividades)?d.actividades:null;\nif(!Array.isArray(lista)||!Array.isArray(ctx.dias)||!ctx.dias.length||lista.length!==ctx.dias.length)return fallo('El modelo no generó una actividad por día laborable.');\nconst tipos=['clase','tarea','leccion','tutoria','prueba','examen'];\nconst propuestas=[];\nfor(let i=0;i<lista.length;i++){\n const item=lista[i];\n if(!item||typeof item!=='object'||Array.isArray(item))return fallo('La salida del modelo contiene elementos inválidos.');\n const titulo=typeof item.titulo==='string'?item.titulo.trim():'';\n if(titulo.length<1||titulo.length>200)return fallo('La propuesta del modelo tiene un título inválido.');\n const tipo=item.tipo;\n if(!tipos.includes(tipo))return fallo('La propuesta del modelo tiene un tipo inválido.');\n const {fecha,semana_id}=ctx.dias[i];\n if(fecha<entrada.desde||fecha>entrada.hasta||entrada.feriados.includes(fecha)||!ctx.semanas.some(s=>s.id===semana_id&&s.fecha_inicio<=fecha&&fecha<=s.fecha_fin))return fallo('El calendario validado es inválido.');\n propuestas.push({semana_id,titulo,tema:entrada.tema,descripcion:typeof item.descripcion==='string'?item.descripcion.slice(0,2000):'',tipo,fecha,hora_inicio:entrada.hora_inicio,hora_fin:entrada.hora_fin,aula:typeof item.aula==='string'?item.aula.slice(0,100):'',estado:'planificada'});\n}\nreturn [{json:{statusCode:200,body:{aplicado:false,decision:'propuesta',origen:'n8n',parcial_id:entrada.parcial_id,tema:entrada.tema,desde:entrada.desde,hasta:entrada.hasta,actividades:propuestas,modelos_ia:ctx.solicitud.model}}}];"
+      },
+      "id": "1f5c9d0e-81b2-4c7d-9e3f-2a4b5c6d7e8f",
+      "name": "Validar salida del modelo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}"
+        }
+      },
+      "id": "ea7d0e1f-9b2c-4d8e-0f4a-3b5c6d7e8f9a",
+      "name": "Responder al cliente",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2880,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Recibir solicitud": {
+      "main": [
+        [
+          {
+            "node": "Validar solicitud",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar solicitud": {
+      "main": [
+        [
+          {
+            "node": "¿Solicitud válida?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Solicitud válida?": {
+      "main": [
+        [
+          {
+            "node": "Llamar a FastAPI",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder al cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Llamar a FastAPI": {
+      "main": [
+        [
+          {
+            "node": "Verificar semanas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verificar semanas": {
+      "main": [
+        [
+          {
+            "node": "¿Semanas disponibles?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Semanas disponibles?": {
+      "main": [
+        [
+          {
+            "node": "Consultar feriados oficiales",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder al cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar generación": {
+      "main": [
+        [
+          {
+            "node": "¿Calendario disponible?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generar propuesta con Ollama": {
+      "main": [
+        [
+          {
+            "node": "Validar salida del modelo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar salida del modelo": {
+      "main": [
+        [
+          {
+            "node": "Responder al cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar feriados oficiales": {
+      "main": [
+        [
+          {
+            "node": "Verificar feriados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verificar feriados": {
+      "main": [
+        [
+          {
+            "node": "¿Feriados válidos?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Feriados válidos?": {
+      "main": [
+        [
+          {
+            "node": "Preparar generación",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder al cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Calendario disponible?": {
+      "main": [
+        [
+          {
+            "node": "Generar propuesta con Ollama",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder al cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Guayaquil",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false
+  }
+}

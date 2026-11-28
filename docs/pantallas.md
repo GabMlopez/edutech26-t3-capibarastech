@@ -1,47 +1,62 @@
 # Pantallas
 
-> **STANDBY — pendiente de definición y validación.**
-> El siguiente inventario es una **propuesta preliminar**, no un diseño aprobado. No hay wireframes ni decisiones visuales tomadas.
+> **Estado real del prototipo.** La interfaz ya existe y varias pantallas
+> persisten en SQLite. Otras siguen siendo demostraciones del navegador. Esta
+> lista distingue ambas para no presentar como terminado lo que aún no lo está.
 
-## Candidatas por rol
+## Acceso
 
-### Comunes
+| Ruta | Estado | Descripción |
+|---|---|---|
+| `/login` | Implementada (demo) | Correo y clave; cuentas sembradas en `localStorage`. |
+| `/recuperar-clave` | Demostración | Valida el formato del correo; no envía correos. |
+| `/cambiar-clave` | Demostración | Cambia el hash local; no existe backend de usuarios. |
+| `/perfil` | Demostración | Datos de la cuenta demo. |
 
-- Inicio de sesión y recuperación de cuenta.
-- Perfil y preferencias (notificaciones, tema claro/oscuro).
-- Centro de notificaciones y recordatorios.
+Cuentas: `profesor@pladin.test`, `supervisor@pladin.test`, `admin@pladin.test`;
+clave inicial `PladinDemo#2026`.
 
-### Profesor
+## Profesor
 
-- Panel del docente: próximas clases, tareas por revisar y alertas.
-- Calendario semanal/mensual del parcial.
-- Detalle y edición de actividad.
-- Carga masiva desde Word/Excel (con vista previa y errores).
-- Asistente de IA para generar un plan.
-- Chatbot de planificación con dictado de voz.
-- Replanificación (automática/manual) y justificación.
-- Evidencias: carga y estado de validación.
-- Ajustes de inclusión por actividad.
+| Ruta | Estado | Descripción |
+|---|---|---|
+| `/profesor/planificaciones` | **Persistida** | Calendario mensual, parciales, progreso y detalle de actividades. |
+| `/profesor/planificaciones/agenda` | **Persistida** | Agenda semanal con actividades de la API. |
+| `/profesor/actividades` | **Persistida** | Listado, filtros, alta y edición de actividades. |
+| `/profesor/replanificar` | **Persistida + n8n** | Propuesta de n8n, confirmación y aplicación en SQLite. |
+| `/profesor/gestion-academica` | Demostración | Asignaturas, cursos/paralelos y asignaciones locales. |
+| `/profesor/asistente` | Mixta | Chatbot n8n/Ollama; la generación de planes es simulada. |
+| `/profesor/evidencias` | Demostración | Fotos locales del navegador; sin almacenamiento servidor. |
+| `/profesor/inclusion` | Demostración | Ajustes guardados en `localStorage`. |
+| `/profesor/notificaciones` | Demostración | Centro de notificaciones simulado. |
 
-### Supervisor
+## Supervisor
 
-- Panel de la asignatura y avance del parcial.
-- Configuración de parciales, semanas y temas.
-- Carga de archivo para organizar el calendario con IA.
-- Asignación de profesores a clases.
-- Reportes de cumplimiento con filtros (profesor, paralelo, grado).
+| Ruta | Estado | Descripción |
+|---|---|---|
+| `/supervisor/dashboard` | Mixta | Panel institucional con datos demo y vista de asignaciones. |
+| Configuración de parciales | **Persistida** | Se puede crear un parcial desde planificaciones. |
+| Reportes de cumplimiento | No implementado | Existe reporte operativo por API/n8n, no reporte de sílabo. |
 
-### Administrador
+## Administrador
 
-- Gestión de usuarios (alta, edición, baja).
-- Gestión de materias y cursos/paralelos.
-- Designación de supervisores por asignatura.
-- Carga y análisis de la plantilla institucional de reportes.
+| Ruta | Estado | Descripción |
+|---|---|---|
+| `/admin/dashboard` | Demostración | Gestión de usuarios, materias, cursos y asignaciones en `localStorage`. |
+| Plantilla institucional | Demostración | Guarda el nombre del archivo; no analiza el documento. |
 
-## Pendiente de definir
+## Elementos de diseño
 
-- Arquitectura de información y navegación.
-- Sistema de diseño, tipografía, paleta y componentes.
-- Comportamiento responsive y versión móvil.
-- Wireframes y prototipo navegable.
-- Criterios de accesibilidad.
+- Interfaz responsive con barra lateral y encabezado.
+- Tema claro forzado; no hay selector de tema funcional.
+- Modales para alta/edición de actividades, importación y justificación.
+- Calendario mensual y agenda semanal.
+- Colores y componentes basados en Tailwind + Radix.
+
+## Pendiente
+
+- Autenticación y permisos reales.
+- Persistencia de catálogos, evidencias, inclusión y notificaciones.
+- Reportes de cumplimiento por institución, curso y docente.
+- Accesibilidad formal y versión móvil instalable (PWA).
+- Pruebas de interfaz automatizadas.

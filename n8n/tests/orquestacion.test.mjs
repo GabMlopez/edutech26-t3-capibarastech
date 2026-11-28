@@ -32,6 +32,17 @@ test('n8n valida la decisión del modelo y solo permite agenda de solo lectura',
   assert.equal(run({ruta:'fuera_de_alcance',respuesta:'Respuesta no autorizada',destino:'ninguno',periodo:'semana'}).respuesta.intencion,'fuera_de_alcance');
   assert.equal(run({ruta:'borrar',respuesta:'',destino:'ninguno',periodo:'semana'}).codigo,502);
 });
+test('el chatbot guía la revisión de replanificación sin aplicar cambios',()=>{
+  const ctx=decide('chatbot','Preparar conversación',{body:{mensaje:'¿Qué hago si hay un feriado que inunda la semana?'}})[0].json;
+  const node=workflow('chatbot').nodes.find(n=>n.name==='Validar decisión de IA');
+  const run=data=>Function('$input','$',node.parameters.jsCode)({first:()=>({json:{statusCode:200,body:{done:true,message:{content:JSON.stringify(data)}}}})},()=>({first:()=>({json:ctx})}))[0].json;
+  const replan=run({ruta:'conversacion',periodo:'semana',respuesta:'Puedes pedir una propuesta.',destino:'replanificar'});
+  assert.equal(replan.generar,true);
+  assert.equal(replan.consultar,false);
+  assert.equal(replan.destino.url,'/profesor/replanificar');
+  assert.equal(replan.solicitud.model,'qwen2.5:3b');
+  assert.equal(run({ruta:'replanificar',periodo:'semana',respuesta:'Aplicado',destino:'replanificar'}).codigo,502);
+});
 test('vista previa clasifica resultados y nunca confirma',()=>{
   const classify=(body,statusCode=200)=>decide('vista-previa-documentos','Evaluar importación',{body,statusCode})[0].json;
   assert.equal(classify({activities:[{}],errors:[]}).body.decision,'lista_para_revision');
@@ -109,4 +120,13 @@ test('la agenda conserva los registros aunque Ollama falle',()=>{
   assert.deepEqual(real.body.actividades,result.body.actividades);
   assert.deepEqual(run({error:'timeout'}).body.actividades,result.body.actividades);
   assert.equal(run({statusCode:200,body:{done:true,message:{content:'Todas las tareas fueron dictadas.'}}}).body.resumen_ia,undefined);
+});
+
+test('las alertas del feriado exigen una fecha válida y no entregan mensajes',()=>{
+  assert.throws(()=>decide('alertas','Preparar resúmenes',{fecha:'2026-02-30',items:[],truncado:false}),/Fecha/);
+  const digest=(items,truncado=false)=>decide('alertas','Preparar resúmenes',{items,fecha:'2026-03-02',truncado})[0].json;
+  const feriado={tipo:'feriado',fecha:'2026-03-05',dias:3,nombre:'Feriado',id:null};
+  const resumen=decide('alertas','Preparar resúmenes',{items:[feriado],fecha:'2026-03-02',truncado:false})[0].json;
+  assert.equal(resumen.audiencia,'docente');
+  assert.equal(resumen.entregado,false);
 });
