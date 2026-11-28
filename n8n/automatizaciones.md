@@ -33,3 +33,9 @@ aplicar la replanificación tras confirmación con trazabilidad.
 - Alertas: un resumen por audiencia como máximo, sin duplicados dentro de la ejecución. Se ordena por atrasos, feriados y recordatorios. Los recordatorios no van al supervisor. No hay entrega de mensajes; el nodo genera asunto y texto para una futura integración.
 
 La especificación, plan y tareas están en `specs/001-orquestacion-n8n/`.
+
+### Replanificación: motor en n8n y demostración
+
+El webhook valida datos y consulta `POST /api/v1/automatizacion/replanificar/contexto` para leer un snapshot. n8n calcula los días hábiles, excluye feriados, fines de semana y días ocupados, asigna una actividad por día y separa las que quedaron sin cupo. No guarda cambios ni verifica disponibilidad de profesores o aulas.
+
+En el editor, ejecuta **Ejecutar demo sin backend** y abre **Mostrar resultado de demo**. La muestra contiene tres actividades: dos reciben fechas y una queda sin cupo. No requiere credenciales, no consulta FastAPI y no usa datos reales. Para usar el webhook real, despliega el backend actualizado y configura la URL HTTPS y las credenciales de servicio.

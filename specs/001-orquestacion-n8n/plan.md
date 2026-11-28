@@ -15,3 +15,7 @@ Trazabilidad con los requisitos, base de datos bajo FastAPI, operaciones de vist
 ## Archivos
 
 `n8n/{chatbot,vista-previa-documentos,alertas,replanificar}.json`, `n8n/tests/orquestacion.test.mjs`, `n8n/automatizaciones.md`, `specs/001-orquestacion-n8n/quickstart.md`.
+
+## Ampliación
+
+Separar los nodos de validación, consulta de contexto, verificación de respuesta, búsqueda de días, asignación y revisión. Las ramas de error no calculan propuestas; la demo usa el mismo motor sin pasar por FastAPI. El endpoint anterior conserva compatibilidad, pero el flujo no lo llama.

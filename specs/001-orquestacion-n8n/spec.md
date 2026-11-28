@@ -27,3 +27,7 @@ Como docente o supervisor, quiero que las alertas estén separadas por destinata
 - SC-001: pruebas de decisión cubren entradas válidas, inválidas, parciales y fallos del backend.
 - SC-002: una prueba con n8n real recorre ramas webhook y consulta/agrupación del digest con datos ficticios.
 - SC-003: no se crean ni modifican actividades al importar una vista previa, consultar el chatbot o pedir una replanificación.
+
+## Ampliación de replanificación
+
+FR-006: n8n valida la entrada, consulta un contexto de solo lectura, descarta fines de semana, feriados y días ocupados, asigna hasta una actividad por día libre y separa las actividades sin cupo. El editor ofrece una demostración manual ficticia sin backend.

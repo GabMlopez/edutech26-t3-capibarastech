@@ -53,3 +53,19 @@ test('replanificación no aplica cambios y distingue excepciones',()=>{
   assert.equal(review({propuestas:[],sin_cupo:[],truncado:true}).decision,'ajuste_manual');
   assert.equal(review({propuestas:[],sin_cupo:[]}).decision,'sin_cambios');
 });
+
+
+test('n8n calcula fechas sin pedir propuestas a FastAPI',()=>{
+  const ctx={fecha_no_laborable:'2026-03-05',fecha_fin:'2026-03-11',parcial_id:1,
+    semanas:[{id:1,fecha_inicio:'2026-03-02',fecha_fin:'2026-03-08'},{id:2,fecha_inicio:'2026-03-09',fecha_fin:'2026-03-11'}],
+    candidatas:[{id:1,titulo:'Clase A'},{id:2,titulo:'Clase B'}],bloqueados:['2026-03-06'],ocupados:['2026-03-10'],truncado:false};
+  const available=decide('replanificar','Buscar días hábiles',ctx)[0].json;
+  assert.deepEqual(available.dias_libres,[{fecha:'2026-03-09',semana_id:2},{fecha:'2026-03-11',semana_id:2}]);
+  const assigned=decide('replanificar','Asignar nuevas fechas',available)[0].json.body;
+  assert.deepEqual(assigned.propuestas.map(x=>x.fecha_propuesta),['2026-03-09','2026-03-11']);
+  const empty=decide('replanificar','Asignar nuevas fechas',{...available,dias_libres:[]})[0].json.body;
+  assert.deepEqual(empty.sin_cupo,[1,2]);
+  const invalid=decide('replanificar','Validar solicitud',{body:{parcial_id:1,fecha_no_laborable:'2026-02-30'}})[0].json;
+  assert.equal(invalid.statusCode,422);
+  assert.match(workflow('replanificar').nodes.find(n=>n.type.endsWith('.httpRequest')).parameters.url,/\/contexto$/);
+});

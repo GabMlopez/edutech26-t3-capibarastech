@@ -7,3 +7,6 @@
 - [x] T005 Verificar ramas con n8n real y documentar qué queda sin activar.
 
 Verificación: cuatro pruebas de decisión, 20 pruebas backend y ejecución real de los webhooks en n8n local. El resumen diario se ejecutó mediante un disparador de prueba; no se observó el cron de las 07:00.
+
+- [x] T006 Implementar contexto de lectura y mover cálculo, asignación y revisión al workflow.
+- [x] T007 Agregar demo manual ficticia y pruebas de reglas.

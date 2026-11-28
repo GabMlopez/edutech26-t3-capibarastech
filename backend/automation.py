@@ -100,8 +100,8 @@ def alertas(request: Request, fecha: date | None = None):
     return {"fecha": hoy, "items": items, "truncado": len(rows) > 500}
 
 
-@router.post("/replanificar")
-def replanificar(body: Replan, request: Request):
+@router.post("/replanificar/contexto")
+def contexto_replanificacion(body: Replan, request: Request):
     dia = body.fecha_no_laborable.isoformat()
     with closing(_db(request)) as conn:
         conn.execute("BEGIN")
@@ -134,7 +134,26 @@ def replanificar(body: Replan, request: Request):
             )
         }
     bloqueados.update(x.isoformat() for x in body.feriados)
-    fin = date.fromisoformat(parcial["fecha_fin"])
+    return {
+        "parcial_id": body.parcial_id,
+        "fecha_no_laborable": dia,
+        "fecha_fin": parcial["fecha_fin"],
+        "semanas": [dict(s) for s in semanas],
+        "candidatas": [dict(row) for row in filas[:500]],
+        "ocupados": sorted(ocupados),
+        "bloqueados": sorted(bloqueados),
+        "truncado": len(filas) > 500,
+    }
+
+
+@router.post("/replanificar")
+def replanificar(body: Replan, request: Request):
+    # Compatibilidad con consumidores antiguos; n8n usa solo el contexto.
+    contexto = contexto_replanificacion(body, request)
+    semanas = contexto["semanas"]
+    filas = contexto["candidatas"]
+    bloqueados = set(contexto["bloqueados"]) | set(contexto["ocupados"])
+    fin = date.fromisoformat(contexto["fecha_fin"])
     dias = (
         body.fecha_no_laborable + timedelta(days=i)
         for i in range(1, (fin - body.fecha_no_laborable).days + 1)
@@ -142,10 +161,10 @@ def replanificar(body: Replan, request: Request):
     libres = (
         d.isoformat()
         for d in dias
-        if d.weekday() < 5 and d.isoformat() not in bloqueados | ocupados
+        if d.weekday() < 5 and d.isoformat() not in bloqueados
     )
     propuestas, sin_cupo = [], []
-    for row in filas[:500]:
+    for row in filas:
         destino = next(libres, None)
         if destino is None:
             sin_cupo.append(row["id"])
@@ -166,7 +185,7 @@ def replanificar(body: Replan, request: Request):
     return {
         "propuestas": propuestas,
         "sin_cupo": sin_cupo,
-        "truncado": len(filas) > 500,
+        "truncado": contexto["truncado"],
         "aplicado": False,
     }
 

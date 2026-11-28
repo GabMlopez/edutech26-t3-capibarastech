@@ -21,8 +21,55 @@
     },
     {
       "parameters": {
+        "jsCode": "const {body}=$input.first().json;\nconst validDate = d => {\n  if (typeof d !== 'string' || !/^\\d{4}-\\d\\d-\\d\\d$/.test(d) || d.startsWith('0000')) return false;\n  const v=new Date(d+'T00:00:00Z'); return Number.isFinite(+v)&&v.toISOString().slice(0,10)===d;\n};\nconst feriados=body?.feriados ?? [];\nif (!Number.isSafeInteger(body?.parcial_id) || body.parcial_id<1 || !validDate(body.fecha_no_laborable)\n  || !Array.isArray(feriados) || feriados.length>100 || !feriados.every(validDate)) {\n  return [{json:{valida:false,statusCode:422,body:{detail:'Indica parcial_id positivo, fecha_no_laborable válida y hasta 100 feriados AAAA-MM-DD.'}}}];\n}\nreturn [{json:{valida:true,entrada:{parcial_id:body.parcial_id,fecha_no_laborable:body.fecha_no_laborable,feriados:[...new Set(feriados)]}}}];"
+      },
+      "id": "32e4bcf8-ece2-4f52-9126-8e1b7aa61c9e",
+      "name": "Validar solicitud",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "df5aaabf-444e-4a27-9c7a-9456e5f04291",
+              "leftValue": "={{ $json.valida }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d6f386d5-d275-4fc3-9208-c3c041b29b52",
+      "name": "¿Solicitud válida?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
         "method": "POST",
-        "url": "http://127.0.0.1:8000/api/v1/automatizacion/replanificar",
+        "url": "http://127.0.0.1:8000/api/v1/automatizacion/replanificar/contexto",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "options": {
@@ -37,28 +84,172 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($json.body || {}) }}"
+        "jsonBody": "={{ JSON.stringify($json.entrada) }}"
       },
       "id": "5b20bfde-773c-44d1-995b-9cd97754a6eb",
       "name": "Llamar a FastAPI",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        260,
-        0
+        720,
+        -100
       ]
     },
     {
       "parameters": {
-        "jsCode": "const {statusCode,body} = $input.first().json;\nif (statusCode !== 200) return [{json:{statusCode,body}}];\nif (!Array.isArray(body?.propuestas) || !Array.isArray(body?.sin_cupo)) {\n  return [{json:{statusCode:502,body:{detail:'Respuesta de replanificación inválida'}}}];\n}\nconst manual = Boolean(body.truncado || body.sin_cupo.length);\nconst decision = manual ? 'ajuste_manual' : body.propuestas.length ? 'confirmacion_requerida' : 'sin_cambios';\nconst cambios = body.propuestas.map(row=>({actividad_id:row.id,fecha:row.fecha_propuesta,semana_id:row.semana_id}));\nreturn [{json:{statusCode,body:{...body,decision,cambios,aplicado:false}}}];"
+        "jsCode": "const {statusCode,body}=$input.first().json;\nif (statusCode!==200) return [{json:{continuar:false,statusCode,body}}];\nconst fecha = f=>typeof f==='string'&&/^\\d{4}-\\d{2}-\\d{2}$/.test(f)&&Number.isFinite(Date.parse(f+'T00:00:00Z'));\nconst shapes=body && fecha(body.fecha_fin)&&fecha(body.fecha_no_laborable) &&\n  Array.isArray(body.candidatas)&&body.candidatas.every(a=>Number.isSafeInteger(a?.id)&&typeof a.titulo==='string') &&\n  Array.isArray(body.semanas)&&body.semanas.every(s=>Number.isSafeInteger(s?.id)&&fecha(s.fecha_inicio)&&fecha(s.fecha_fin)) &&\n  Array.isArray(body.ocupados)&&body.ocupados.every(fecha)&&Array.isArray(body.bloqueados)&&body.bloqueados.every(fecha);\nif (!shapes || body.fecha_fin<body.fecha_no_laborable || (Date.parse(body.fecha_fin)-Date.parse(body.fecha_no_laborable))/86400000>366) {\n return [{json:{continuar:false,statusCode:502,body:{detail:'Contexto de calendario inválido'}}}];\n}\nreturn [{json:{...body,continuar:true}}];"
+      },
+      "id": "5db1e7ec-e11b-4e63-9327-704ec9e706f4",
+      "name": "Verificar datos del calendario",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e922bc86-994f-48e1-91f7-da48b9bc69d8",
+              "leftValue": "={{ $json.continuar }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4b27a3db-ca3e-4b48-b990-883e94863077",
+      "name": "¿Calendario disponible?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx=$input.first().json;\nconst festivos=new Set(ctx.bloqueados), ocupadas=new Set(ctx.ocupados);\nconst dias_libres=[];\nconst descartes={fin_de_semana:0,feriado:0,ocupado:0,sin_semana:0};\nif (ctx.candidatas.length) {\n  for (let t=Date.parse(ctx.fecha_no_laborable)+86400000;t<=Date.parse(ctx.fecha_fin);t+=86400000) {\n    const date=new Date(t); const dia=date.toISOString().slice(0,10);\n    if ([0,6].includes(date.getUTCDay())) {descartes.fin_de_semana++;continue;}\n    if (festivos.has(dia)) {descartes.feriado++;continue;}\n    if (ocupadas.has(dia)) {descartes.ocupado++;continue;}\n    const semana=ctx.semanas.find(s=>s.fecha_inicio<=dia&&dia<=s.fecha_fin);\n    if (!semana) {descartes.sin_semana++;continue;}\n    dias_libres.push({fecha:dia,semana_id:semana.id});\n  }\n}\nreturn [{json:{...ctx,dias_libres,descartes}}];"
+      },
+      "id": "a5b3bfcb-258f-446d-9d65-d889cf2b9a2d",
+      "name": "Buscar días hábiles",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        -190
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const c=$input.first().json;\nconst propuestas=[],sin_cupo=[];\nfor (const [i,a] of c.candidatas.entries()) {\n  const dia=c.dias_libres[i];\n  if (dia) propuestas.push({id:a.id,titulo:a.titulo,fecha_propuesta:dia.fecha,semana_id:dia.semana_id});\n  else sin_cupo.push(a.id);\n}\nreturn [{json:{demo:Boolean(c.demo),statusCode:200,body:{parcial_id:c.parcial_id,fecha_original:c.fecha_no_laborable,propuestas,sin_cupo,truncado:c.truncado,\n  descartes:c.descartes,dias_disponibles:c.dias_libres.length,aplicado:false}}}];"
+      },
+      "id": "80bd702f-a63b-43ee-8abc-2029ea38155d",
+      "name": "Asignar nuevas fechas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        -190
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const {statusCode,body,demo} = $input.first().json;\nif (statusCode !== 200) return [{json:{statusCode,body}}];\nif (!Array.isArray(body?.propuestas) || !Array.isArray(body?.sin_cupo)) {\n  return [{json:{statusCode:502,body:{detail:'Respuesta de replanificación inválida'}}}];\n}\nconst manual = Boolean(body.truncado || body.sin_cupo.length);\nconst decision = manual ? 'ajuste_manual' : body.propuestas.length ? 'confirmacion_requerida' : 'sin_cambios';\nconst cambios = body.propuestas.map(row=>({actividad_id:row.id,fecha:row.fecha_propuesta,semana_id:row.semana_id}));\nconst siguiente_paso = manual ? 'Revisar actividades sin cupo o reducir el alcance antes de confirmar.' :\n  cambios.length ? 'Revisar fechas y confirmar fuera de este flujo.' : 'No hay actividades para mover.';\nreturn [{json:{...(demo?{demo:true}:{}),statusCode,body:{...body,decision,cambios,siguiente_paso,aplicado:false}}}];"
       },
       "id": "01bea1e9-03c8-4b41-b97b-aea5781cd9d6",
       "name": "Preparar revisión",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        520,
-        0
+        1920,
+        -190
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ba4e220a-f78d-4f0a-99d1-bf5c504cf921",
+              "leftValue": "={{ $json.demo === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a03fa95e-9e91-414b-a3d3-fd05540ab680",
+      "name": "¿Ejecución de demo?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2160,
+        -190
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "dcd9ec9b-ff12-4046-b115-acf692b47e21",
+      "name": "Ejecutar demo sin backend",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        960,
+        -460
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{json:{demo:true,parcial_id:1,fecha_no_laborable:'2026-03-05',fecha_fin:'2026-03-11',\n  semanas:[{id:1,fecha_inicio:'2026-03-02',fecha_fin:'2026-03-08'},{id:2,fecha_inicio:'2026-03-09',fecha_fin:'2026-03-11'}],\n  candidatas:[{id:101,titulo:'Clase de fracciones'},{id:102,titulo:'Taller de geometría'},{id:103,titulo:'Tutoría'}],\n  bloqueados:['2026-03-06'],ocupados:['2026-03-10'],truncado:false}}];"
+      },
+      "id": "a59a83b3-0c4b-48fc-a0be-7089e8f34cb2",
+      "name": "Cargar calendario ficticio",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        -460
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{json:$input.first().json.body}];"
+      },
+      "id": "5307e3f5-7546-480b-8f34-6f955b7dcfb5",
+      "name": "Mostrar resultado de demo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2400,
+        -350
       ]
     },
     {
@@ -74,7 +265,7 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.4,
       "position": [
-        780,
+        2640,
         0
       ]
     }
@@ -84,7 +275,18 @@
       "main": [
         [
           {
-            "node": "Llamar a FastAPI",
+            "node": "Validar solicitud",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar solicitud": {
+      "main": [
+        [
+          {
+            "node": "¿Solicitud válida?",
             "type": "main",
             "index": 0
           }
@@ -92,6 +294,39 @@
       ]
     },
     "Llamar a FastAPI": {
+      "main": [
+        [
+          {
+            "node": "Verificar datos del calendario",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verificar datos del calendario": {
+      "main": [
+        [
+          {
+            "node": "¿Calendario disponible?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar días hábiles": {
+      "main": [
+        [
+          {
+            "node": "Asignar nuevas fechas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Asignar nuevas fechas": {
       "main": [
         [
           {
@@ -104,6 +339,82 @@
     },
     "Preparar revisión": {
       "main": [
+        [
+          {
+            "node": "¿Ejecución de demo?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecutar demo sin backend": {
+      "main": [
+        [
+          {
+            "node": "Cargar calendario ficticio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cargar calendario ficticio": {
+      "main": [
+        [
+          {
+            "node": "Buscar días hábiles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Solicitud válida?": {
+      "main": [
+        [
+          {
+            "node": "Llamar a FastAPI",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder al cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Calendario disponible?": {
+      "main": [
+        [
+          {
+            "node": "Buscar días hábiles",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder al cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Ejecución de demo?": {
+      "main": [
+        [
+          {
+            "node": "Mostrar resultado de demo",
+            "type": "main",
+            "index": 0
+          }
+        ],
         [
           {
             "node": "Responder al cliente",

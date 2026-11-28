@@ -70,3 +70,46 @@ def test_automation_pipeline(tmp_path):
             root + "/automatizacion/chatbot", json={"mensaje": "Plan: Fracciones"}
         ).json()
         assert plan["intencion"] == "plan" and len(plan["borrador"]) == 3
+
+
+def test_replanning_context_is_read_only(tmp_path):
+    with TestClient(
+        create_app(db_path=tmp_path / "context.db", api_key="fixture")
+    ) as c:
+        c.headers["X-API-Key"] = "fixture"
+        root = "/api/v1"
+        p = c.post(
+            root + "/parciales",
+            json={
+                "nombre": "P",
+                "fecha_inicio": "2026-03-02",
+                "fecha_fin": "2026-03-08",
+            },
+        ).json()
+        w = c.get(root + f"/parciales/{p['id']}/semanas").json()[0]
+        a = c.post(
+            root + "/actividades",
+            json={
+                "semana_id": w["id"],
+                "titulo": "A",
+                "tipo": "clase",
+                "fecha": "2026-03-05",
+            },
+        ).json()
+        c.post(
+            root + "/automatizacion/feriados",
+            json={"fecha": "2026-03-06", "nombre": "Feriado"},
+        )
+        url = root + "/automatizacion/replanificar/contexto"
+        body = {
+            "parcial_id": p["id"],
+            "fecha_no_laborable": "2026-03-05",
+            "feriados": ["2026-03-07"],
+        }
+        r = c.post(url, json=body)
+        assert r.status_code == 200, r.text
+        assert r.json()["bloqueados"] == ["2026-03-06", "2026-03-07"]
+        assert r.json()["candidatas"][0]["id"] == a["id"]
+        assert r.json()["semanas"][0]["id"] == w["id"]
+        assert c.get(root + f"/actividades/{a['id']}").json()["fecha"] == "2026-03-05"
+        assert c.post(url, json={**body, "parcial_id": 999}).status_code == 404
