@@ -1,75 +1,131 @@
 # Frontend de Pladin
 
-## Revisión local integrada (Linux y Docker)
+Aplicación **React 19 + Vite 6 + TypeScript + Tailwind** para la planificación
+académica. Consume la API de FastAPI a través del proxy local de Vite; la clave
+de servicio se inyecta del lado servidor y nunca se envía al navegador.
 
-Con las dependencias Python y npm instaladas según la sección siguiente, ejecuta
-`.venv/bin/python scripts/run_pladin_local.py --seed` desde la raíz. Arranca
-FastAPI, Vite y un n8n local configurado. El argumento `--seed` inserta ejemplos
-sintéticos a través de la API, y SQLite conserva los datos en `data/pladin.sqlite3`.
-Abre `http://127.0.0.1:5173/profesor/replanificar`, elige el parcial sintético y
-la fecha que indica su nombre. Genera la propuesta y confirma para guardar. No
-se envían notificaciones reales. Detén los servicios con Ctrl+C.
+## Arranque recomendado: stack dockerizado
 
-## Revisión local sin n8n
+Desde la raíz del repositorio, con Docker en ejecución:
 
-Desde la raíz, en una terminal (establece una clave local aleatoria):
+```powershell
+# Windows
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+.\.venv\Scripts\python.exe scripts\run_pladin_local.py --seed
+```
 
-```sh
-export PLADIN_API_KEY='<clave local>'
+```bash
+# Linux
 python3 -m venv .venv
 .venv/bin/python -m pip install -r backend/requirements.txt
-.venv/bin/uvicorn backend.main:app --host 127.0.0.1 --port 8000
+.venv/bin/python scripts/run_pladin_local.py --seed
 ```
 
-En otra terminal, con la misma clave:
+El script arranca FastAPI, Vite y un contenedor n8n, importa los flujos y
+publica los webhooks. Abre `http://127.0.0.1:5173/login`.
+El arranque automatizado aún no admite macOS.
 
-```sh
+## Arranque manual (sin n8n)
+
+Requisitos: Node 22, npm 10 y el backend ya iniciado en `http://127.0.0.1:8000`.
+
+```powershell
+cd frontend\pladin_frontend
+npm ci
+$env:PLADIN_API_KEY = "<PLADIN_API_KEY del backend>"
+npm run dev
+```
+
+```bash
 cd frontend/pladin_frontend
 npm ci
-PLADIN_API_KEY='<misma clave local>' npm run dev
+PLADIN_API_KEY='<PLADIN_API_KEY del backend>' npm run dev
 ```
 
-Abre `http://127.0.0.1:5173/profesor/planificaciones`. La API se llama por el
-proxy local de Vite y la clave se agrega del lado servidor. Se puede cambiar
-el destino con `PLADIN_API_URL`. Estas opciones solo son para revisión local;
-no publiques Vite como servidor autenticado. Producción requiere sesión de
-usuario, permisos y un proxy autenticado que inyecte la clave de servicio.
+También puedes crear `frontend/pladin_frontend/.env.local` (ignorado por Git):
 
-1. Crea un parcial con un rango de fechas y registra una actividad.
-2. Consulta el calendario, el listado o la agenda. Para importar, usa las
-   columnas documentadas en `backend/README.md`, revisa errores, selecciona
-   el parcial y confirma.
-3. Para replanificar, configura el webhook según `n8n/automatizaciones.md`.
-   Selecciona el parcial y el día afectado. La pantalla muestra la propuesta de n8n y guarda los cambios en SQLite solo al confirmar.
+```env
+PLADIN_API_URL=http://127.0.0.1:8000
+PLADIN_API_KEY=la-misma-clave-del-backend
+```
 
-Catálogos, roles, evidencias, inclusión, asistente anterior y notificaciones de
-la interfaz siguen siendo pantallas de prototipo; no se presentan como
-funcionalidades persistidas. No se habilita WhatsApp desde el navegador.
+El `.env` de la raíz es del backend; Vite no lo lee.
 
-`npm run build` y `npm run lint` verifican el frontend.
+## Variables del proxy
 
-## Acceso por roles de demostración
+| Variable | Uso |
+|---|---|
+| `PLADIN_API_URL` | Destino de `/api/v1`; por defecto `http://127.0.0.1:8000`. |
+| `PLADIN_API_KEY` | Se agrega como `X-API-Key` en el proxy. |
+| `PLADIN_N8N_IMPORT_URL` | Webhook de vista previa; debe terminar en `/pladin-vista-previa`. |
+| `PLADIN_N8N_IMPORT_KEY` | Valor de `X-Pladin-Webhook-Key` para importar. |
+| `PLADIN_N8N_CHAT_URL` | Webhook del chatbot; debe terminar en `/pladin-chatbot`. |
+| `PLADIN_N8N_REPORT_URL` | Webhook del reporte; debe terminar en `/pladin-reporte`. |
+| `PLADIN_N8N_WORKFLOW_KEY` | Secreto de los webhooks de chatbot y reporte. |
 
-`http://127.0.0.1:5173/login` · cuentas de demostración:
-`admin@pladin.test`, `supervisor@pladin.test`, `profesor@pladin.test`. Clave
-inicial de los ejemplos: `PladinDemo#2026`. El administrador debe cambiarla
-al entrar por primera vez. La sesión dura lo que la pestaña; los cambios a
-cuentas, asignaciones de ejemplo y fotos quedan en este navegador. No es un
-control de acceso del backend; no debe usarse con datos reales.
+Los webhooks con `http://` solo se aceptan en `localhost` o `127.0.0.1`; para
+un destino remoto usa HTTPS. Si una URL no termina en la ruta esperada, Vite
+detiene el arranque con `Webhook n8n inválido`.
 
-En **Administración → Gestión de usuarios**, el administrador registra al
-profesor o supervisor, con teléfono en formato internacional y consentimiento
-opcional. En **Contactos para avisos por WhatsApp** puede vincular la cuenta
-activa a un parcial y preparar `PLADIN_WHATSAPP_CONTACTS`; copiar ese JSON solo
-al entorno privado del backend. No activa el flujo ni envía mensajes.
+## Rutas principales
 
-La importación permite elegir el parcial por nombre tras revisar el documento.
-El proxy local puede enviar la vista previa al webhook existente con
-`PLADIN_N8N_IMPORT_URL` y `PLADIN_N8N_IMPORT_KEY`; sin esos valores usa la vista
-previa de FastAPI. El archivo conserva el formato tabular existente; no detecta
-automáticamente un nombre de parcial dentro de Word o Excel.
+| Ruta | Pantalla |
+|---|---|
+| `/login` | Inicio de sesión de demostración. |
+| `/profesor/planificaciones` | Calendario mensual, parciales y progreso. |
+| `/profesor/planificaciones/agenda` | Agenda semanal. |
+| `/profesor/actividades` | Listado y detalle de actividades. |
+| `/profesor/gestion-academica` | Asignaturas, cursos y paralelos. |
+| `/profesor/replanificar` | Propuesta de replanificación vía n8n. |
+| `/profesor/asistente` | Asistente y chatbot (Ollama opcional). |
+| `/profesor/evidencias` | Fotos de evidencia guardadas en el navegador. |
+| `/profesor/inclusion` | Ajustes de inclusión en el navegador. |
+| `/profesor/notificaciones` | Centro de notificaciones de demostración. |
+| `/admin/dashboard` | Panel institucional del administrador. |
+| `/supervisor/dashboard` | Panel del supervisor. |
 
-Dictado: solo se habilita con procesamiento local del navegador. Las fotos se
-guardan bajo el perfil de demostración y no se mandan a una IA. Las páginas
-previas de asistente, inclusión y notificaciones conservan los límites de su
-prototipo. EduToolsEC se consultó como referencia, no se copió código.
+## Cuentas de demostración
+
+`admin@pladin.test`, `supervisor@pladin.test` y `profesor@pladin.test` con clave
+inicial `PladinDemo#2026`. El administrador debe cambiarla al entrar. La sesión
+dura lo que la pestaña.
+
+**Importante:** las cuentas, catálogos, asignaciones, evidencias, ajustes de
+inclusión y fotos se guardan en `localStorage`/`sessionStorage`. No son un
+control de acceso del backend ni deben usarse con datos reales.
+
+## Qué es real y qué es demostración
+
+- **Persistido en SQLite:** parciales, semanas y actividades. La agenda, el
+  calendario, la importación y la replanificación leen y escriben en la API.
+- **n8n:** la vista previa de documentos y las propuestas de replanificación
+  pasan por los webhooks cuando están configurados; sin n8n, la importación usa
+  la vista previa directa de FastAPI.
+- **Simulado en el navegador:** generación de planes con IA, notificaciones,
+  evidencias, inclusión y catálogos institucionales.
+- **Chatbot:** usa Ollama local a través de n8n. Si Ollama no está disponible,
+  el flujo devuelve un error controlado y conserva los datos recuperados.
+- **WhatsApp:** no se habilita ni se envía desde el navegador.
+
+## Calidad
+
+```powershell
+npm ci
+npm run build
+npm run lint
+npm run format:check
+```
+
+Para comprobar también el backend y los flujos n8n, ejecuta los comandos de
+verificación desde la raíz descritos en el [README principal](../../../README.md).
+
+`npm run build` ejecuta `tsc -b` y `vite build`; el resultado queda en `dist/`.
+
+## Notas de seguridad
+
+- No publiques Vite como servidor autenticado. El proxy local solo escucha en
+  `127.0.0.1` y rechaza peticiones con `Origin`/`Host` ajenos.
+- Producción requiere sesión de usuario, permisos por rol y un proxy
+  autenticado que inyecte la clave de servicio.
+- No copies secretos en capturas, consola del navegador ni en el repositorio.

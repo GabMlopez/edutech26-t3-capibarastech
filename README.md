@@ -2,12 +2,154 @@
 
 **Pladin** (planea, diseña, instruye) es una plataforma web y móvil de planificación académica para colegios y escuelas. Permite a supervisores de área y profesores organizar el avance de una asignatura por parciales y semanas, registrar las actividades de cada clase (temas, deberes, lecciones, pruebas y exámenes), visualizarlas en un calendario con recordatorios y reorganizar el cronograma cuando ocurre un atraso o un feriado.
 
-## Prototipo backend
+## Estado actual
 
-Disponible el [backend FastAPI](backend/README.md) para parciales, calendario e
-importación de actividades. El [flujo n8n](n8n/README.md) conecta la carga de
-archivos con la vista previa; no guarda actividades. El resto de capacidades
-descritas abajo son el alcance del producto, no funciones terminadas.
+| Componente | Estado | Dónde |
+|---|---|---|
+| **Backend** | Funcional: parciales, semanas, actividades, calendario, importación OOXML, alertas, replanificación y reporte operativo. | `backend/` |
+| **Frontend** | Funcional para planificación, actividades, agenda, importación, replanificación y administración de demostración. | `frontend/pladin_frontend/` |
+| **n8n** | Siete flujos versionados (chatbot, vista previa, replanificación, alertas, feriados, reporte y WhatsApp). | `n8n/` |
+| **IA conversacional** | Chatbot con Ollama local a través de n8n; requiere levantar Ollama. | `n8n/chatbot.json` |
+| **Generación de planes con IA** | Simulada en el prototipo (no llama a un modelo real). | `frontend/.../ai-assistant.service.ts` |
+| **Autenticación** | Demostración en el navegador (`localStorage`/`sessionStorage`); no es control de acceso del backend. | `frontend/.../auth/demo.ts` |
+
+> **Alcance del prototipo.** La API usa una clave de servicio compartida, el frontend simula roles y los datos de demostración viven en el navegador. No usar datos reales ni exponer el servicio a Internet sin antes implementar autenticación, permisos y un proxy autenticado.
+
+## Arranque rápido dockerizado (n8n)
+
+El despliegue local levanta **n8n en un contenedor Docker efímero**, **FastAPI** y **Vite** en el host. El script importa los flujos de `n8n/`, genera credenciales temporales, crea la base SQLite y, con `--seed`, carga un parcial sintético para probar la replanificación.
+
+### Requisitos
+
+- Python 3.11 o superior (Python 3.13.5 verificado).
+- Node.js 22 y npm 10 (el frontend instala dependencias solo si falta `node_modules`).
+- Docker Desktop en Windows o Docker Engine en Linux, **en ejecución**.
+- Puertos libres: `5173` (frontend), `8000` (API), `5678` (n8n) y, opcionalmente, `11434` (Ollama).
+
+### Windows (PowerShell, desde la raíz)
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+.\.venv\Scripts\python.exe scripts\run_pladin_local.py --seed
+```
+
+### Linux
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r backend/requirements.txt
+.venv/bin/python scripts/run_pladin_local.py --seed
+```
+
+La primera ejecución descarga la imagen de n8n y puede tardar varios minutos. El
+script admite Windows y Linux; macOS aún no está soportado. Cuando termine, abre:
+
+- Aplicación: `http://127.0.0.1:5173/profesor/planificaciones`
+- API / Swagger: `http://127.0.0.1:8000/docs`
+- n8n: `http://127.0.0.1:5678`
+
+Para detener todo usa `Ctrl+C` en la terminal del script. El contenedor y el volumen temporal de n8n se eliminan automáticamente; SQLite conserva los datos en `data/pladin.sqlite3`.
+
+### Qué corre en cada lugar
+
+| Servicio | Dónde corre | Puerto |
+|---|---|---|
+| FastAPI + SQLite | Host (recarga en caliente) | `8000` |
+| Vite + React | Host (recarga en caliente) | `5173` |
+| n8n | Contenedor Docker efímero | `5678` |
+| Ollama (opcional) | Host o contenedor aparte | `11434` |
+
+En Windows el contenedor de n8n llega a FastAPI mediante
+`host.docker.internal`; el script reescribe las URLs de los flujos
+automáticamente. En Linux se usa la red del host.
+
+### Chatbot con Ollama (opcional)
+
+El resto de flujos funciona sin Ollama; solo el chatbot lo necesita.
+
+```bash
+docker run -d --name pladin-ollama -p 127.0.0.1:11434:11434 -e OLLAMA_NO_CLOUD=1 -v pladin-ollama:/root/.ollama ollama/ollama:latest
+docker exec pladin-ollama ollama pull qwen2.5:3b
+```
+
+Si el contenedor ya existe pero está detenido: `docker start pladin-ollama`. La primera descarga del modelo pesa varios GB. Con Ollama activo, abre el asistente del profesor y elige una agenda con actividades para ver el resumen generado.
+
+### Arranque manual sin n8n
+
+Si solo necesitas planificación, importación y replanificación **sin** los flujos de n8n, ejecuta por separado:
+
+```powershell
+# Terminal 1 - API
+.\.venv\Scripts\python.exe -m uvicorn backend.main:app --env-file .env --host 127.0.0.1 --port 8000
+
+# Terminal 2 - Frontend
+cd frontend\pladin_frontend
+npm ci
+$env:PLADIN_API_KEY = "<valor de PLADIN_API_KEY del .env>"
+npm run dev
+```
+
+Copia `.env.example` a `.env` y define al menos `PLADIN_API_KEY` (ver `backend/README.md`). Sin n8n, la importación usa la vista previa directa de FastAPI y la pantalla de replanificación no puede generar propuestas.
+
+## Cuentas de demostración
+
+Abre `http://127.0.0.1:5173/login`. Las cuentas se crean en el navegador la primera vez que inicias sesión:
+
+| Rol | Correo | Clave |
+|---|---|---|
+| Profesor | `profesor@pladin.test` | `PladinDemo#2026` |
+| Supervisor | `supervisor@pladin.test` | `PladinDemo#2026` |
+| Administrador | `admin@pladin.test` | `PladinDemo#2026` |
+
+El administrador debe cambiar la clave en el primer ingreso. La sesión dura lo que la pestaña; los cambios de cuentas, catálogos y fotos quedan en ese navegador. Esto es una demostración de interfaz, no un sistema de autenticación.
+
+## Verificación
+
+```powershell
+# Preparar dependencias de verificación (una vez)
+.\.venv\Scripts\python.exe -m pip install -r backend\requirements-dev.txt
+
+# Backend
+.\.venv\Scripts\python.exe -m pytest backend/tests -q
+.\.venv\Scripts\ruff.exe check backend
+
+# Frontend
+cd frontend\pladin_frontend
+npm ci
+npm run build
+npm run lint
+
+# Flujos n8n (desde la raíz del repositorio)
+node --test n8n/tests/*.mjs
+```
+
+En Linux sustituye `.venv\Scripts\python.exe` por `.venv/bin/python` y
+`.venv\Scripts\ruff.exe` por `.venv/bin/ruff`.
+
+## Estructura del repositorio
+
+```text
+backend/                 FastAPI, SQLite, importación y automatizaciones
+frontend/pladin_frontend React + Vite + TypeScript
+n8n/                     Flujos versionados y pruebas de orquestación
+scripts/                 Arranque local con n8n dockerizado
+data/                    Modelo de datos y SQLite local (ignorado por Git)
+docs/                    Arquitectura, pantallas, idea y plan
+specs/                   Especificaciones de la orquestación n8n
+```
+
+## Documentación
+
+- [Backend](backend/README.md) — API, variables de entorno, importación y pruebas.
+- [Frontend](frontend/pladin_frontend/README.md) — rutas, cuentas demo y proxy local.
+- [n8n](n8n/README.md) — importación de flujos, credenciales y límites.
+- [Automatizaciones](n8n/automatizaciones.md) — chatbot, replanificación, alertas y WhatsApp.
+- [Arquitectura](docs/arquitectura.md) — stack actual y decisiones pendientes.
+- [Pantallas](docs/pantallas.md) — estado real de la interfaz.
+- [Plan de desarrollo](docs/plan-desarrollo.md) — fases y avance.
+- [Datos](data/README.md) — esquema implementado y modelo objetivo.
+- [Trabajo previo](PRIOR_WORK.md) y [uso de IA](AI_USAGE.md).
 
 ## Problema que resuelve
 
@@ -15,33 +157,31 @@ Los docentes dedican una parte importante de su tiempo a decidir y controlar *qu
 
 ## Propuesta
 
-Pladin centraliza la planificación académica en un solo lugar y automatiza las tareas repetitivas:
-
 - Planificación por **parciales** (3, 4, 5 o los que defina la institución) con organización **semanal** de actividades.
-- Cada actividad tiene **título, descripción, tipo, fecha, hora y aula**, y se refleja en un **calendario con recordatorios** accesible desde el celular.
+- Cada actividad tiene **título, descripción, tipo, fecha, hora y aula**, y se refleja en un **calendario** accesible desde el celular.
 - Carga de actividades **una a una** o de forma masiva desde un **documento Word/Excel** con un formato definido.
-- **Generación de planes con IA** a partir de un tema o del material que cargue el profesor.
-- **Reorganización automática del calendario** (o manual, a elección del docente) cuando se atrasa un tema, se pierde un día de clase o se aproxima un feriado.
-- **Reportes de cumplimiento** del sílabo por asignatura, profesor, paralelo y grado, con porcentajes de avance y atrasos.
-- Gestión institucional de usuarios, materias, cursos y asignaciones docentes.
+- **Generación de planes con IA** (simulada en el prototipo) y **chatbot** con Ollama local.
+- **Reorganización del calendario** asistida por n8n, con confirmación humana antes de aplicar cambios.
+- **Reportes operativos** de actividades por estado y porcentaje de avance.
+- Gestión institucional de usuarios, materias, cursos y asignaciones en modo demostración.
 
 ## Usuarios
 
 | Rol | Responsabilidad principal |
 |---|---|
-| **Administrador general** | Gestiona la institución: usuarios, supervisores, materias, cursos/paralelos y la plantilla institucional de reportes. Acceso maestro, excepto a la planificación personal del profesor. |
-| **Supervisor / jefe de área** | Define el calendario y los temas del parcial de su asignatura, asigna profesores a clases y supervisa el cumplimiento del sílabo con reportes. |
-| **Profesor** | Ejecuta la planificación de sus materias: registra actividades, evidencias, justifica atrasos, aplica ajustes de inclusión y reorganiza su cronograma. |
+| **Administrador general** | Gestiona la institución: usuarios, supervisores, materias, cursos/paralelos y la plantilla institucional de reportes. |
+| **Supervisor / jefe de área** | Define el calendario y los temas del parcial de su asignatura, asigna profesores y supervisa el cumplimiento. |
+| **Profesor** | Ejecuta la planificación de sus materias: registra actividades, evidencias, justifica atrasos y reorganiza su cronograma. |
 
 ## Alcance
 
-Pladin cubre la **planificación académica**: sílabo por parcial, plan semanal, actividades, calendario, recordatorios, evidencias de clase, replanificación asistida por IA y reportes institucionales.
+Planificación académica por parcial y semana, actividades, calendario, recordatorios, evidencias, replanificación asistida y reportes institucionales, para escuelas y colegios públicos.
 
 ## Fuera del alcance
 
 - Planificación **personal** del profesor (agenda privada, tareas personales).
 - Gestión de estudiantes, matrícula, calificaciones o asistencia.
-- Uso en instituciones privadas: el producto está orientado a escuelas y colegios públicos.
+- Uso en instituciones privadas.
 - Revisión automática de evidencias con IA: funcionalidad **por definir**.
 
 ## Valor
