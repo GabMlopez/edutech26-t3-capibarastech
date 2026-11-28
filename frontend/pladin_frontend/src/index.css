@@ -17,6 +17,24 @@ body {
   overscroll-behavior-x: none;
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+img, video, canvas, svg {
+  max-width: 100%;
+}
+
+input, select, textarea, button {
+  min-width: 0;
+  max-width: 100%;
+}
+
+table {
+  max-width: 100%;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -57,6 +75,31 @@ body {
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+}
+
+@media (max-width: 640px) {
+  body, #root {
+    min-width: 320px;
+    overflow-x: clip;
+  }
+
+  main, section, article, form {
+    min-width: 0;
+  }
+
+  input, select, textarea {
+    font-size: 16px;
+  }
+
+  .overflow-x-auto {
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  [role='dialog'] {
+    max-height: calc(100dvh - 1rem);
+    overflow-y: auto;
+  }
 }
 
 :root {

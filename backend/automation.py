@@ -49,6 +49,7 @@ class Periodo(BaseModel):
 class Chat(Periodo):
     model_config = ConfigDict(str_strip_whitespace=True)
     mensaje: str = Field(min_length=1, max_length=200)
+    historial: list[dict] = Field(default_factory=list, max_length=10)
 
 
 class Feriado(BaseModel):
@@ -368,6 +369,34 @@ def chatbot(body: Chat, request: Request):
             "actividades": [dict(r) for r in rows[:20]],
             "truncado": len(rows) > 20,
         }
+    chat_url = os.getenv("PLADIN_N8N_CHAT_URL", "")
+    if chat_url:
+        parts = urlsplit(chat_url)
+        local = parts.scheme == "http" and parts.hostname in {"n8n", "127.0.0.1", "localhost"}
+        if not parts.hostname or parts.username or parts.password or parts.fragment or not (local or parts.scheme == "https"):
+            raise HTTPException(503, "Integración de chatbot n8n no configurada")
+        chat_payload = body.model_dump(mode="json")
+        session_token = request.headers.get("Authorization", "")
+        if getattr(request.state, "user", None) and session_token.startswith("Bearer "):
+            chat_payload["session_token"] = session_token.removeprefix("Bearer ")
+        outbound = OutboundRequest(
+            chat_url,
+            data=json.dumps(chat_payload).encode(),
+            headers={
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "X-Pladin-Webhook-Key": os.getenv("PLADIN_N8N_REPLAN_KEY", ""),
+            },
+            method="POST",
+        )
+        try:
+            with build_opener(NoRedirect()).open(outbound, timeout=40) as response:
+                result = json.loads(response.read(256_000))
+                if response.status != 200 or not isinstance(result, dict):
+                    raise ValueError("respuesta n8n inválida")
+                return result
+        except (HTTPError, URLError, TimeoutError, ValueError, json.JSONDecodeError) as exc:
+            raise HTTPException(502, "El asistente de n8n no pudo responder. Revisa Ollama y sus flujos.") from exc
     return {"intencion": "ayuda", "respuesta": "Escribe «calendario» o «Plan: tema»."}
 
 
